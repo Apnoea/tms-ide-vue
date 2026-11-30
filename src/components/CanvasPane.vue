@@ -45,6 +45,7 @@ import { useCanvasDraw } from '../composables/useCanvasDraw'
 import { useCanvasResize } from '../composables/useCanvasResize'
 import { useContextMenu } from '../composables/useContextMenu'
 import { usePaletteDrag } from '../composables/usePaletteDrag'
+import { useTableImport } from '../composables/useTableImport'
 import { withRestoreGuard } from '../utils/graphBatch'
 import { computeBridgeLinks } from '../utils/bridgeLinks'
 import { isAdditive } from '../utils/viewKeys'
@@ -257,6 +258,8 @@ const {
   dragging: cellDragging,
 })
 
+// Таблица из Excel/CSV: кнопка тулбара ставит её в центр вида, пункт меню — в точку ПКМ.
+const { importTable } = useTableImport({ scheduleSnapshot })
 const { ctxMenuRef, ctxItems, showContextMenu } = useContextMenu({
   hasClipboard,
   pasteClipboard,
@@ -264,6 +267,7 @@ const { ctxMenuRef, ctxItems, showContextMenu } = useContextMenu({
   duplicateSelection,
   detachFromBus,
   editStencil: (id) => ui.openStencilEditor(id),
+  importTable,
   notify,
 })
 // Lasso — startLasso дёргаем из blank:pointerdown (обычный ЛКМ); move/up свои.
@@ -752,6 +756,16 @@ function onCanvasMouseLeave() {
               <GlyphIcon :glyph="t.glyph" />
             </template>
           </Button>
+          <!-- Не инструмент (без клавиши-цифры): разовая вставка готовой разметки. -->
+          <Button
+            v-tooltip.bottom="'Вставить таблицу из Excel или CSV'"
+            icon="pi pi-file-excel"
+            severity="secondary"
+            text
+            size="small"
+            class="tms-icon-btn"
+            @click="importTable()"
+          />
         </div>
 
         <Divider layout="vertical" class="tms-toolbar-divider" />

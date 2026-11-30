@@ -7,9 +7,9 @@ import { nplural } from '../utils/plural'
  * Контекстное меню холста (ПКМ). ctxTarget — что под кликом ({kind,id} либо null для
  * пустого места), пункты зависят от таргета: у ячейки дублировать / скопировать /
  * править символ / такие же / порядок / группировка / замок / удалить, у провода
- * порядок и удалить, на пустом месте — вставить / выделить всё / вписать. Все действия
- * идут через selection (showContextMenu выделяет таргет), поэтому ПКМ по элементу из
- * выделения работает со всем выделением.
+ * порядок и удалить, на пустом месте — вставить / вставить таблицу (в точку клика) /
+ * выделить всё / вписать. Все действия идут через selection (showContextMenu выделяет
+ * таргет), поэтому ПКМ по элементу из выделения работает со всем выделением.
  *
  * `shortcut` у пункта — клавиша того же действия (рисует её ContextMenuItem): меню —
  * место, где хоткеи узнают.
@@ -21,11 +21,14 @@ export function useContextMenu({
   duplicateSelection,
   detachFromBus = () => false,
   editStencil = () => {},
+  importTable = null,
   notify = { success: () => {} },
 }) {
   const canvas = useCanvas()
   const ctxMenuRef = ref(null)
   const ctxTarget = ref(null)
+  // Точка ПКМ на холсте — туда встаёт вставленная таблица.
+  let ctxPoint = null
 
   const ctxItems = computed(() => {
     const t = ctxTarget.value
@@ -154,6 +157,15 @@ export function useContextMenu({
         command: pasteClipboard,
       })
     }
+    if (importTable) {
+      items.push({
+        label: 'Вставить таблицу…',
+        icon: 'pi pi-file-excel',
+        // Точку читаем на клике: пункты кэшируются computed'ом, а повторный ПКМ по
+        // пустому месту таргет не меняет.
+        command: () => importTable(ctxPoint),
+      })
+    }
     if (canvas.graphRef.value?.getElements().length) {
       if (items.length) items.push({ separator: true })
       items.push(
@@ -259,6 +271,9 @@ export function useContextMenu({
   /** Показать меню для таргета. Выделяет его, если не был выделен (editor-pattern). */
   function showContextMenu(target, evt) {
     if (target && !canvas.isSelected(target.id)) selectTarget(target)
+    const paper = canvas.paperRef.value
+    ctxPoint =
+      paper && evt?.clientX != null ? paper.clientToLocalPoint(evt.clientX, evt.clientY) : null
     ctxTarget.value = target
     // Пустое меню (blank-клик с пустым буфером) не показываем — PrimeVue
     // ContextMenu при пустом items всё равно рисует контейнер.
