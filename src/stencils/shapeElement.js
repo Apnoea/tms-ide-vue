@@ -207,7 +207,7 @@ export function materializeShape(graph, paper, shape) {
  */
 // Предел строк в подписи: тысяча строк из битого архива раздула бы габарит на весь
 // холст.
-const MAX_TEXT_LINES = 32
+export const MAX_TEXT_LINES = 32
 
 export function sanitizeShape(raw) {
   if (!raw || typeof raw !== 'object') return null

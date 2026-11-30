@@ -298,6 +298,23 @@ describe('useContextMenu — пустое место', () => {
     scope.stop()
   })
 
+  it('«Вставить таблицу…» ставит её в точку ПКМ — каждого клика, а не первого', () => {
+    mockCanvas.graphRef.value = graphOf({})
+    mockCanvas.paperRef.value = { clientToLocalPoint: (x, y) => ({ x: x / 2, y: y / 2 }) }
+    const importTable = vi.fn()
+    const { api, scope } = setup({ importTable })
+    const pick = (clientX, clientY) => {
+      api.showContextMenu(null, { clientX, clientY, preventDefault() {} })
+      return api.ctxItems.value.find((i) => i.label === 'Вставить таблицу…')
+    }
+    pick(100, 40).command()
+    expect(importTable).toHaveBeenLastCalledWith({ x: 50, y: 20 })
+    pick(300, 80).command()
+    expect(importTable).toHaveBeenLastCalledWith({ x: 150, y: 40 })
+    mockCanvas.paperRef.value = null
+    scope.stop()
+  })
+
   it('с буфером «Вставить» идёт первым и отделён от действий над формой', () => {
     mockCanvas.graphRef.value = graphOf({ a: {} })
     const pasteClipboard = vi.fn()
