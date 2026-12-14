@@ -72,6 +72,40 @@ describe('TagPickerDialog', () => {
     wrapper.unmount()
   })
 
+  it('Esc в непустом поиске очищает его и не закрывает окно; в пустом — уходит окну', async () => {
+    const wrapper = mountPicker()
+    await wrapper.vm.$nextTick()
+    // Окно PrimeVue ловит Esc на document: дошло событие туда или нет — значит закрылось бы.
+    const reachedDocument = vi.fn()
+    document.addEventListener('keydown', reachedDocument)
+    const esc = (extra = {}) =>
+      new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, ...extra })
+    try {
+      const input = document.querySelector('input')
+      input.value = 'br2'
+      input.dispatchEvent(new Event('input'))
+      await wrapper.vm.$nextTick()
+
+      // Esc посреди набора в IME отменяет символ, запрос остаётся.
+      input.dispatchEvent(esc({ isComposing: true }))
+      await wrapper.vm.$nextTick()
+      expect(input.value).toBe('br2')
+
+      reachedDocument.mockClear()
+      input.dispatchEvent(esc())
+      await wrapper.vm.$nextTick()
+      expect(input.value).toBe('')
+      expect(reachedDocument).not.toHaveBeenCalled()
+      expect(document.querySelectorAll('[data-pc-section="option"]')).toHaveLength(TAGS.length)
+
+      input.dispatchEvent(esc())
+      expect(reachedDocument).toHaveBeenCalledTimes(1)
+    } finally {
+      document.removeEventListener('keydown', reachedDocument)
+      wrapper.unmount()
+    }
+  })
+
   it('пустой tag-list предлагает загрузить его прямо из диалога', async () => {
     const wrapper = mountPicker({ tags: [] })
     await wrapper.vm.$nextTick()

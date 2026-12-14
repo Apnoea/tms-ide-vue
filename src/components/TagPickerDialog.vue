@@ -106,6 +106,16 @@ function confirmActive() {
   confirmTag(t?.name)
 }
 
+// Esc в непустом поиске только очищает его, окно закрывает следующий Esc: иначе одна клавиша
+// теряла набранный запрос вместе с окном. Esc окна PrimeVue слушает на document —
+// остановленное здесь событие до него не доходит. Esc посреди набора в IME отменяет набор
+// символа, а не запрос — его не трогаем (окно PrimeVue в этом случае тоже не закрывается).
+function onSearchEscape(event) {
+  if (!search.value || event.isComposing) return
+  event.stopPropagation()
+  search.value = ''
+}
+
 // Клик по опции = подтверждение. Listbox тоглит выбор, поэтому клик по уже
 // preselect'нутому тегу приходит с null — это тот же тег, а не сброс.
 function onPick(e) {
@@ -191,6 +201,7 @@ watch(
         class="w-full"
         placeholder="Поиск по имени, описанию, объекту…"
         @keydown.enter.prevent="confirmActive"
+        @keydown.esc="onSearchEscape"
       />
 
       <Listbox

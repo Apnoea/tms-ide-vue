@@ -15,6 +15,12 @@ const distDir = path.join(__dirname, '..', 'dist')
 const APP_ORIGIN = 'app://ide'
 const SMOKE = process.argv.includes('--smoke')
 
+// Smoke — в своём временном профиле. Профиль рабочего exe тот же (`userData` по имени
+// приложения): проверка открыла бы его хранилище, а более новый Electron мог бы перевести
+// его в формат, который прежняя сборка не прочтёт. И замок единственного экземпляра при
+// открытом exe завершил бы smoke с кодом 0 без всякой проверки.
+if (SMOKE) app.setPath('userData', path.join(app.getPath('temp'), 'tms-ide-smoke'))
+
 // standard: URL разбирается как обычный (появляется origin), secure: доверенный
 // контекст, supportFetchAPI: fetch/XHR к своим же ассетам.
 protocol.registerSchemesAsPrivileged([

@@ -76,5 +76,5 @@ try {
 
 // Отдельного коммита версии НЕТ намеренно: он деплоил бы веб-версию с номером,
 // которого нет в exe, и наоборот. Версия — часть обычного коммита правок.
-console.log(`\n✓ ${version} — ../release-tms/tms-ide-${version}-win.exe`)
+console.log(`\n✓ ${version} — ../_misc/release-tms/tms-ide-${version}-win.exe`)
 console.log('  Версия в package.json — закоммить ВМЕСТЕ с правками дня.\n')
