@@ -560,7 +560,10 @@ describe('useProject', () => {
       parseSvgProject.mockReturnValue({ ok: false, cells: [], stencilIds: [] })
       await useProject(makeDeps()).importProjectFromArchive()
 
-      expect(mockNotify.error).toHaveBeenCalledWith('Импорт проекта', 'Не найдено валидных форм')
+      expect(mockNotify.error).toHaveBeenCalledWith(
+        'Проект не открыт',
+        'В архиве нет ни одной формы, которую можно прочитать'
+      )
       expect(registerStencil).toHaveBeenCalledWith(current.stencilJson, current.shapeSvg)
       expect(replaceStencilOverrides).not.toHaveBeenCalled()
     })

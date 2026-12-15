@@ -7,6 +7,7 @@ import { ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { withSetup, makeMockCanvas } from './test-utils'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
+import { useProjectStore } from '../stores/useProjectStore'
 
 vi.mock('vue', async () => {
   const actual = await vi.importActual('vue')
@@ -418,6 +419,18 @@ describe('useAutosave', () => {
       expect(idbStore.has(formKey('a'))).toBe(true)
     })
 
+    it('теги из архива: источник tag-list — архив проекта', async () => {
+      const { replaceProject } = setup()
+      await replaceProject(
+        [{ id: 'a', graphJson: { cells: [] } }],
+        'TAG1;Bool',
+        null,
+        'ПС Северная'
+      )
+      expect(idbStore.get('project:tagsSource').name).toBe('архив «ПС Северная»')
+      expect(useProjectStore().tagSource.name).toBe('архив «ПС Северная»')
+    })
+
     it('теги проекта снимают handle прежнего файла', async () => {
       idbStore.set('tagListHandle', { name: 'old.xml' })
       const { replaceProject } = setup()
@@ -447,6 +460,46 @@ describe('useAutosave', () => {
       expect(mockCanvas.setSaveError).toHaveBeenCalledWith(true)
       // Стор грузится для рабочей сессии несмотря на неполный IDB.
       expect(useWorkspaceStore().activeFormId).toBe('a')
+    })
+
+    it('имя проекта, заданное вручную, уходит в мету', async () => {
+      vi.useFakeTimers()
+      try {
+        setup()
+        useWorkspaceStore().setProjectName('ПС Южная')
+        await vi.advanceTimersByTimeAsync(400)
+        expect(idbStore.get(META_KEY)?.projectName).toBe('ПС Южная')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('запись оборвалась → прежний проект в хранилище цел: мета, формы, корзина, теги', async () => {
+      vi.useFakeTimers()
+      const oldMeta = { formIds: ['old1'], activeFormId: 'old1' }
+      idbStore.set(META_KEY, oldMeta)
+      idbStore.set(formKey('old1'), { cells: [{ id: 'keep' }] })
+      idbStore.set('project:trash', [{ id: 'gone' }])
+      idbStore.set('project:tags', 'OLD;Bool')
+      idbSet.mockResolvedValueOnce(false) // новая форма не записалась
+      const { replaceProject } = setup()
+      const ok = await replaceProject(
+        [{ id: 'a', graphJson: { cells: [] } }],
+        'NEW;Bool',
+        null,
+        'Новый',
+        { formTitle: { a: 'Новая' } }
+      )
+      // Отложенная запись меты по вотчеру названий тоже не должна её переписать.
+      await vi.advanceTimersByTimeAsync(400)
+      vi.useRealTimers()
+      expect(ok).toBe(false)
+      expect(idbStore.get(META_KEY)).toEqual(oldMeta)
+      expect(idbStore.get(formKey('old1'))).toEqual({ cells: [{ id: 'keep' }] })
+      expect(idbStore.get('project:trash')).toEqual([{ id: 'gone' }])
+      expect(idbStore.get('project:tags')).toBe('OLD;Bool')
+      // Подсказка Tag-list описывает открытые теги, хоть они и не записались.
+      expect(useProjectStore().tagSource.name).toBe('архив «Новый»')
     })
   })
 })

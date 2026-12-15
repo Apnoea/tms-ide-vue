@@ -13,6 +13,32 @@ import { idbDel, idbGet, idbSet } from '../services/idb'
 /** Ключ file-handle'а в IndexedDB — по нему tag-list освежается на старте. */
 export const TAG_LIST_HANDLE_KEY = 'tagListHandle'
 
+/** Ключ источника tag-list (`{ name, at }`) — подсказка кнопки Tag-list после перезагрузки. */
+export const TAG_SOURCE_KEY = 'project:tagsSource'
+
+const pad2 = (n) => String(n).padStart(2, '0')
+
+/**
+ * Подсказка кнопки Tag-list: что загружено — файл, число тегов, когда. По одному счётчику
+ * не понять, тот ли это файл.
+ */
+export function tagListTip(source, count) {
+  if (!source || !count) return 'Заменить tag-list'
+  const d = new Date(source.at)
+  const when =
+    `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()} ` +
+    `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  const tags = nplural(count, 'тег', 'тега', 'тегов')
+  return `Заменить tag-list · ${source.name} · ${tags} · загружен ${when}`
+}
+
+/** Запомнить, откуда взят tag-list: в стор и в IDB. Сбой записи не критичен — это подсказка. */
+export async function rememberTagSource(project, name) {
+  const source = { name, at: new Date().toISOString() }
+  project.setTagSource(source)
+  await idbSet(TAG_SOURCE_KEY, source)
+}
+
 export function useTagList() {
   const ui = useUiStore()
   const project = useProjectStore()
@@ -56,6 +82,7 @@ export function useTagList() {
       await (handle ? idbSet(TAG_LIST_HANDLE_KEY, handle) : idbDel(TAG_LIST_HANDLE_KEY))
       // Сырой текст хранится с проектом: уходит в бандл и переживает reload.
       const tagsSaved = await idbSet('project:tags', loaded.content)
+      await rememberTagSource(project, file.name)
       ui.setLastTagListPickerStartIn(handle)
       // taglist.csv уходит в .zip — проект разошёлся с последним экспортом.
       canvas.markDirty()
@@ -97,9 +124,16 @@ export function useTagList() {
         const parsed = parseTagList(content)
         if (parsed.length === 0) return
         project.setTags(parsed)
+        const prevContent = await idbGet('project:tags')
+        const prevSource = await idbGet(TAG_SOURCE_KEY)
         // Синхронизируем IDB со свежим содержимым файла — экспорт берёт taglist
         // именно из 'project:tags', иначе в архив уйдёт устаревшая версия.
         await idbSet('project:tags', content)
+        // Время в подсказке — когда пришло ЭТО содержимое: перечитанный на старте тот же
+        // файл его не сдвигает, иначе «загружен» всегда показывало бы время запуска.
+        if (content !== prevContent || prevSource?.name !== handle.name) {
+          await rememberTagSource(project, handle.name)
+        }
       } else if (!(await idbGet('project:tags'))) {
         notify.warn(
           'Tag-list требует разрешения',

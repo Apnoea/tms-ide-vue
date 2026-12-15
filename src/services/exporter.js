@@ -47,6 +47,7 @@ import {
 import { SVG_NS, escapeAttr } from '../utils/xml'
 import { getCellTagsFromTms } from '../utils/cellSearch'
 import { boolSourceTags } from '../utils/boolSource'
+import { nplural } from '../utils/plural'
 
 /**
  * Короткий id из UUID: первый сегмент, при коллизии добираются следующие (две ячейки
@@ -110,7 +111,8 @@ function getEndpointPos(end, graph, warnings) {
     }
     // Порт не найден (рассинхрон после ресайза шины) — центр ячейки + предупреждение:
     // тихий сдвиг провода заметить трудно.
-    const msg = `Провод: порт "${end.port}" у символа ${end.id} не найден — конец уехал в центр`
+    const label = stencilLabel(cell.get('tms')?.stencilId)
+    const msg = `Провод у символа «${label}»: порта «${end.port}» нет — конец провода в центре символа`
     console.warn(`[Export] ${msg}`)
     warnings?.push(msg)
   }
@@ -181,6 +183,11 @@ function growBounds(b, x1, y1, x2, y2) {
   b.maxY = Math.max(b.maxY, y2)
 }
 
+/** Имя символа для предупреждений: автор узнаёт его по палитре, а не по id. */
+function stencilLabel(stencilId) {
+  return getStencilById(stencilId)?.label || stencilId || 'без имени'
+}
+
 function warn(ctx, msg) {
   ctx.warnings.push(msg)
   console.warn(`[Exporter] ${msg}`)
@@ -218,7 +225,7 @@ function collectCells(ctx) {
 
     const stencil = getStencilById(tms.stencilId)
     if (!stencil) {
-      warn(ctx, `символ "${tms.stencilId}" не найден в реестре — он выпал из view.svg`)
+      warn(ctx, `Символ «${tms.stencilId}» не найден в палитре — в выгрузку не попал`)
       continue
     }
     out.push(stencilCellExport(ctx, cell, tms, stencil))
@@ -324,7 +331,7 @@ function collectLinks(ctx) {
   for (const link of ctx.graph.getLinks()) {
     const geometry = linkGeometry(ctx, link)
     if (!geometry) {
-      const msg = `Провод ${link.id}: не удалось вычислить геометрию — пропущен (не попадёт в экспорт)`
+      const msg = 'Провод не удалось построить — в выгрузку не попал'
       ctx.warnings.push(msg)
       console.warn(`[Export] ${msg}`)
       continue
@@ -533,7 +540,8 @@ function warnRowsWithoutBounds(ctx, src) {
   if (empty) {
     warn(
       ctx,
-      `${src.stencilId || 'провод'}: у тега "${vs.tag}" ${empty} стр. без порогов — в анимацию не попадут`
+      `${src.stencilId ? `Символ «${stencilLabel(src.stencilId)}»` : 'Провод'}: у тега «${vs.tag}» ` +
+        `${nplural(empty, 'строка', 'строки', 'строк')} без порогов — в анимацию не попадут`
     )
   }
 }

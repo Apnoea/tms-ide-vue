@@ -81,8 +81,13 @@ let simCssKey = ''
  *
  * CSS под `.tms-simulating` инжектится в `<head>` и не протекает в обычный режим.
  * `stopSimulation` зовёт useProjectArchive перед экспортом и импортом.
+ *
+ * @param {object} [opts]
+ * @param {boolean} [opts.owner] — вызывающий владеет прогоном (холст): его размонтирование
+ *   снимает симуляцию. Остальным нельзя — свёрнутая колонка размонтирует инспектор, и
+ *   прогон остановился бы посреди просмотра.
  */
-export function useSimulation() {
+export function useSimulation({ owner = false } = {}) {
   const canvas = useCanvas()
   const project = useProjectStore()
 
@@ -438,14 +443,16 @@ export function useSimulation() {
     else startSimulation()
   }
 
-  onBeforeUnmount(() => {
-    // Состояние живёт в модуле, поэтому размонтирование обязано СНЯТЬ симуляцию, а не
-    // только таймер: иначе она осталась бы «включённой» без прогона.
-    if (simulating.value) stopSimulation()
-    // Свой <style> снимаем сами: он живёт в document.head и пережил бы unmount, а
-    // собран по тем stateColors, что были на старте симуляции.
-    document.getElementById(SIM_CSS_ID)?.remove()
-  })
+  if (owner) {
+    onBeforeUnmount(() => {
+      // Состояние живёт в модуле, поэтому размонтирование владельца обязано СНЯТЬ
+      // симуляцию, а не только таймер: иначе она осталась бы «включённой» без прогона.
+      if (simulating.value) stopSimulation()
+      // Свой <style> снимаем сами: он живёт в document.head и пережил бы unmount, а
+      // собран по тем stateColors, что были на старте симуляции.
+      document.getElementById(SIM_CSS_ID)?.remove()
+    })
+  }
 
   // simValues + set/clear + formTags — API панели значений: она задаёт, чем кормить
   // превью, и показывает теги текущей формы; paused + шаги — управление прогоном

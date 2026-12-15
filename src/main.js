@@ -10,6 +10,7 @@ import 'primeicons/primeicons.css'
 import './style.css'
 import App from './App.vue'
 import { DelayedTooltip } from './utils/tooltip'
+import { installErrorReport } from './utils/errorReport'
 
 // Сдвигаем primary с дефолтного Aura-emerald на cyan — зелёный занят семантикой
 // напряжения (первый пресет диапазонов #10b981). Cyan визуально отделяет UI-акценты от
@@ -54,5 +55,6 @@ app.use(PrimeVue, {
 app.use(ToastService)
 app.use(ConfirmationService)
 app.directive('tooltip', DelayedTooltip)
+installErrorReport(app, { toast: app.config.globalProperties.$toast })
 
 app.mount('#app')

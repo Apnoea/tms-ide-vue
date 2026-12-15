@@ -61,6 +61,11 @@ function translateOf(g) {
   return m ? { x: parseFloat(m[1]), y: parseFloat(m[2]) } : null
 }
 
+/** Имя символа для предупреждений: автор узнаёт его по палитре, а не по id ячейки. */
+function stencilLabel(stencilId) {
+  return getStencilById(stencilId)?.label || stencilId || 'без имени'
+}
+
 /** Угол из чужого архива → 0..359; null — поворота нет или значение мусорное. */
 function normalizedAngle(raw) {
   const angle = Number.parseFloat(raw)
@@ -124,6 +129,7 @@ export function parseSvgProject(svgText) {
     // пересохранили с другими именами). JointJS такую привязку молча заменяет центром
     // ячейки, поэтому чиним по геометрии.
     cellPorts: new Map(),
+    cellStencil: new Map(), // id ячейки → stencilId: имя символа в предупреждении о порте
     portByCellPoint: new Map(), // `${cellId}@${точка}` → порт этой же ячейки
   }
 
@@ -133,14 +139,16 @@ export function parseSvgProject(svgText) {
       if (meta.kind === 'shape') parseShapeCell(ctx, g, meta)
       else parseStencilCell(ctx, g, meta)
     } catch (e) {
-      ctx.errors.push(`Парсинг символа: ${e.message}`)
+      console.warn('[Import] символ:', e)
+      ctx.errors.push('Повреждённый символ пропущен')
     }
   }
   for (const p of doc.querySelectorAll(`path[${ATTR_META}]`)) {
     try {
       parseLink(ctx, p, JSON.parse(p.getAttribute(ATTR_META)))
     } catch (e) {
-      ctx.errors.push(`Парсинг провода: ${e.message}`)
+      console.warn('[Import] провод:', e)
+      ctx.errors.push('Повреждённый провод пропущен')
     }
   }
   dropMissingBusLinks(ctx)
@@ -163,7 +171,7 @@ function parseShapeCell(ctx, g, meta) {
   const pos = translateOf(g)
   const shape = sanitizeShape(meta.shape)
   if (!meta.id || !pos || !shape) {
-    ctx.errors.push('Фигура без id/transform/геометрии — пропускаю')
+    ctx.errors.push('Повреждённая фигура пропущена')
     return
   }
   const shapeJson = {
@@ -188,19 +196,19 @@ function parseShapeCell(ctx, g, meta) {
 
 function parseStencilCell(ctx, g, meta) {
   if (!meta.id || !meta.stencilId) {
-    ctx.errors.push('Символ без id/stencilId — пропускаю')
+    ctx.errors.push('Повреждённый символ пропущен')
     return
   }
   // transform="translate(X,Y)" — координаты на холсте
   const pos = translateOf(g)
   if (!pos) {
-    ctx.errors.push(`Символ ${meta.id}: нет transform`)
+    ctx.errors.push(`Символ «${stencilLabel(meta.stencilId)}» без положения на форме пропущен`)
     return
   }
   ctx.stencilIds.add(meta.stencilId)
   const stencil = getStencilById(meta.stencilId)
   if (!stencil) {
-    ctx.errors.push(`Символ "${meta.stencilId}" не зарегистрирован — пропускаю`)
+    ctx.errors.push(`Символ «${meta.stencilId}» не найден в палитре — пропущен`)
     return
   }
 
@@ -231,6 +239,7 @@ function parseStencilCell(ctx, g, meta) {
   if (meta.stencilId === 'cell_bus') ctx.busIds.add(meta.id)
   indexPorts(ctx.portIndex, cellJson, ctx.portByCellPoint)
   ctx.cellPorts.set(meta.id, new Set(portItems.map((it) => it.id)))
+  ctx.cellStencil.set(meta.id, meta.stencilId)
 }
 
 function parseLink(ctx, p, meta) {
@@ -238,10 +247,10 @@ function parseLink(ctx, p, meta) {
   // ячейку заменяется точкой из геометрии пути, а провод не выбрасывается: линия на
   // схеме нарисована, терять её хуже.
   const pathEnds = pathEndpoints(p.getAttribute('d'))
-  const source = resolveEnd(ctx, meta, meta.source, pathEnds?.start, 'начало')
-  const target = resolveEnd(ctx, meta, meta.target, pathEnds?.end, 'конец')
+  const source = resolveEnd(ctx, meta.source, pathEnds?.start)
+  const target = resolveEnd(ctx, meta.target, pathEnds?.end)
   if (!source || !target) {
-    ctx.errors.push('Провод без source/target — пропускаю')
+    ctx.errors.push('Провод без концов пропущен')
     return
   }
 
@@ -270,7 +279,7 @@ function parseLink(ctx, p, meta) {
  * Привязка к собранной ячейке с существующим портом остаётся как есть; иначе точка —
  * своя из меты или конец пути — и, если в ней стоит порт, привязка к нему.
  */
-function resolveEnd(ctx, meta, end, fallback, which) {
+function resolveEnd(ctx, end, fallback) {
   const wanted = end?.port
   const known = end?.id ? ctx.cellPorts.get(end.id) : null
   // Порта у символа нет (его пересохранили с другими именами): мёртвую привязку не
@@ -286,10 +295,12 @@ function resolveEnd(ctx, meta, end, fallback, which) {
   const ownPort = key && end?.id ? ctx.portByCellPoint.get(`${end.id}@${key}`) : null
   const hit = ownPort ? { id: end.id, port: ownPort } : key ? ctx.portIndex.get(key) : null
   if (portMissing) {
+    const label = stencilLabel(ctx.cellStencil.get(end.id))
     ctx.errors.push(
-      hit
-        ? `Провод ${meta.id}: ${which} висел на порту "${wanted}", которого у символа нет — привязка восстановлена по геометрии`
-        : `Провод ${meta.id}: ${which} висел на порту "${wanted}", которого у символа нет — конец отвязан`
+      `Провод у символа «${label}»: порта «${wanted}» больше нет — ` +
+        (hit
+          ? 'подключён к порту в той же точке'
+          : 'прицеплен к символу целиком, проверь подключение')
     )
     // Геометрия не помогла, но ячейка есть: привязка к символу целиком — связь
     // сохраняется, а несуществующее имя порта в экспорт не уедет.
@@ -300,7 +311,7 @@ function resolveEnd(ctx, meta, end, fallback, which) {
   if (hit) return { ...hit }
   // Свободный конец, приехавший из архива точкой, — штатное состояние: молчим.
   if (!isFreeEnd(end)) {
-    ctx.errors.push(`Провод ${meta.id}: ${which} не привязан к символу — восстановлен по геометрии`)
+    ctx.errors.push('Провод вёл к символу, которого нет на форме, — этот конец оставлен свободным')
   }
   return point
 }
@@ -315,6 +326,8 @@ function dropMissingBusLinks(ctx) {
     const busId = cell.tms?.busId
     if (!busId || ctx.busIds.has(busId)) continue
     delete cell.tms.busId
-    ctx.errors.push(`Символ ${cell.id}: шина ${busId} не найдена — закрепление снято`)
+    ctx.errors.push(
+      `Символ «${stencilLabel(cell.tms.stencilId)}» был закреплён на шине, которой нет на форме, — закрепление снято`
+    )
   }
 }

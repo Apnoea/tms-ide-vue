@@ -36,13 +36,20 @@ function textAlignOf(el) {
 }
 
 /**
+ * Шаг ГАБАРИТА символа: по нему обрезается контент, шагают поля размера в редакторе и
+ * проверяется черновик. Кратность 10 держит центр поворота (w/2, h/2) на сетке: при
+ * ширине 15 центр 7.5 увёл бы порты на полуклетку.
+ */
+export const BOX_GRID = 10
+
+/**
  * Габарит контента, кратный grid: bbox фигур + портов, расширенный до сетки (min вниз,
  * max вверх, чтобы контент не срезался). Общий счёт с сохранением — редактор берёт
  * отсюда будущий размер. Обводка в bbox не входит, как и в рукописных символах.
  *
  * @returns {{x:number, y:number, w:number, h:number}|null} null — считать нечего
  */
-export function contentBox(shapes, ports = [], grid = 10) {
+export function contentBox(shapes, ports = [], grid = BOX_GRID) {
   const b = shapesBounds(shapes, ports)
   if (!b) return null
   const x0 = Math.floor(b.x / grid) * grid
@@ -57,7 +64,7 @@ export function contentBox(shapes, ports = [], grid = 10) {
  *
  * @returns {{shapes:Array, ports:Array, width:number, height:number}}
  */
-export function cropToContent(shapes, ports = [], grid = 10) {
+export function cropToContent(shapes, ports = [], grid = BOX_GRID) {
   if (!shapes?.length) return { shapes: shapes || [], ports: ports || [], width: 0, height: 0 }
   const box = contentBox(shapes, ports, grid)
   if (!box) return { shapes, ports, width: 0, height: 0 }
@@ -323,9 +330,11 @@ export function parseStencilSvg(svgText) {
  * вызывающего. Каждая проблема помечена ПОЛЕМ (`id`/`label`/`category`/`shapes`/
  * `width`/`height`), чтобы инспектор подсветил его во время ввода.
  *
+ * @param {object} [opts]
+ * @param {boolean} [opts.checkSize] — false у символа набора: размер задаёт набор
  * @returns {Array<{field: string, message: string}>} пусто — можно сохранять
  */
-export function stencilDraftProblems(meta, shapes, existingIds = []) {
+export function stencilDraftProblems(meta, shapes, existingIds = [], { checkSize = true } = {}) {
   const problems = []
   const add = (field, message) => problems.push({ field, message })
   const id = (meta.id || '').trim()
@@ -344,9 +353,11 @@ export function stencilDraftProblems(meta, shapes, existingIds = []) {
   if ((shapes || []).some((s) => s.valueText && s.param)) {
     add('shapes', 'Подпись со значением тега не может правиться на холсте')
   }
-  // Кратность 5 = шаг сетки схемы (PORT_GRID в useStencilEditor); минимум 10.
-  if (!(meta.width >= 10) || meta.width % 5 !== 0) add('width', 'Ширина кратна 5')
-  if (!(meta.height >= 10) || meta.height % 5 !== 0) add('height', 'Высота кратна 5')
+  if (checkSize) {
+    const step = (v) => v >= BOX_GRID && v % BOX_GRID === 0
+    if (!step(meta.width)) add('width', `Ширина кратна ${BOX_GRID}`)
+    if (!step(meta.height)) add('height', `Высота кратна ${BOX_GRID}`)
+  }
   return problems
 }
 

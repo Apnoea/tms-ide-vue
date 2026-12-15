@@ -43,7 +43,9 @@ const problemByField = computed(() => {
     .filter((id) => id !== editingId.value)
   const map = new Map()
   if (!meta.id && !meta.label && !shapes.value.length) return map
-  for (const p of stencilDraftProblems(meta, shapes.value, existingIds)) {
+  // У символа набора размер задаёт набор, и в редакторе он не правится.
+  const checkSize = !presetInfo.value
+  for (const p of stencilDraftProblems(meta, shapes.value, existingIds, { checkSize })) {
     if (!map.has(p.field)) map.set(p.field, p.message)
   }
   return map

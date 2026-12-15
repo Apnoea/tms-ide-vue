@@ -3,6 +3,8 @@
 // булев биндинг шаблона, группы и цвет состояния «по значению», подпись со значением.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
+import { defineComponent } from 'vue'
+import { mount } from '@vue/test-utils'
 import { dia, shapes } from '@joint/core'
 import { useCanvas } from './useCanvas'
 import { useSimulation } from './useSimulation'
@@ -101,6 +103,37 @@ function setup() {
     els.get(cellId).querySelector(`[id="${key(stencilId, cellId, suffix)}"]`)
   return { els, byId }
 }
+
+// Прогоном владеет холст: инспектор и панель значений только читают его состояние, а
+// свёрнутая колонка их размонтирует.
+describe('useSimulation: владелец прогона', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    useSimulation().stopSimulation()
+    vi.useRealTimers()
+    useCanvas().clearCanvasRefs()
+    unregisterStencil(VALUE_ID)
+    unregisterStencil(BOOL_ID)
+    document.body.innerHTML = ''
+  })
+
+  it('размонтирование читателя прогон не снимает, владельца — снимает', () => {
+    setup()
+    const host = (opts) => defineComponent({ setup: () => (useSimulation(opts), () => null) })
+    const owner = mount(host({ owner: true }))
+    const reader = mount(host())
+    const sim = useSimulation()
+    sim.toggleSimulation()
+    expect(sim.simulating.value).toBe(true)
+    reader.unmount()
+    expect(sim.simulating.value).toBe(true)
+    owner.unmount()
+    expect(sim.simulating.value).toBe(false)
+  })
+})
 
 describe('useSimulation: такт', () => {
   beforeEach(() => {

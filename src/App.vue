@@ -8,6 +8,7 @@ import ConfirmPopup from 'primevue/confirmpopup'
 
 import StatusBar from './components/StatusBar.vue'
 import ProjectActions from './components/ProjectActions.vue'
+import ProjectNameField from './components/ProjectNameField.vue'
 import TagListControl from './components/TagListControl.vue'
 import FormTree from './components/FormTree.vue'
 import PalettePane from './components/PalettePane.vue'
@@ -106,15 +107,10 @@ useEventListener(window, 'keydown', (event) => {
         />
         <i class="pi pi-sitemap text-primary-500 shrink-0" />
         <span class="text-sm font-bold tracking-tight shrink-0">TMS IDE</span>
-        <!-- Имя открытого проекта (= имя .zip). Отделяет активный проект от
-             «свежего»; при импорте разных архивов видно, что именно загружено. -->
+        <!-- Имя проекта: с ним выгружается архив; при открытии — из имени .zip,
+             правится щелчком. -->
         <span class="text-surface-300 shrink-0" aria-hidden="true">·</span>
-        <span
-          class="min-w-0 truncate text-sm text-surface-500"
-          v-tooltip.bottom="workspace.projectName || 'Проект ещё не сохранён в файл'"
-        >
-          {{ workspace.projectName || 'Без названия' }}
-        </span>
+        <ProjectNameField />
       </div>
       <!-- Действия проекта гейтим по тем же двум условиям, что область редактирования
            ниже: пока открыт редактор символов (импорт заменил бы формы под оверлеем, а

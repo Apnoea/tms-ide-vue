@@ -23,9 +23,11 @@ export default [
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
+      // Только браузер: Node-глобалы (`process`, `require`, `Buffer`) в коде страницы —
+      // ошибка, которую линтер обязан поймать. Они разрешены ниже — конфигам, оболочке
+      // Electron, скриптам и тестам.
       globals: {
         ...globals.browser,
-        ...globals.node,
         // Подставляются Vite (`define` в vite.config) — в рантайме это литералы,
         // но для линтера без объявления они no-undef.
         __APP_VERSION__: 'readonly',
@@ -67,18 +69,24 @@ export default [
       'vue/first-attribute-linebreak': 'off',
       'vue/html-closing-bracket-spacing': 'off',
 
-      // v-html опасен XSS-ом только если в него идёт юзерский ввод. У нас
-      // все usages — bundled SVG из stencil.svg файлов (build-time trusted).
-      // Отключаем globally чтобы не плодить eslint-disable-next-line.
+      // v-html получает только разметку символов, а она чистится на входе в реестр
+      // (`sanitizeSvgMarkup` в registerStencil) — в том числе пришедшая из архива.
       'vue/no-v-html': 'off',
     },
   },
 
-  // Тесты — vitest вводит globals describe/it/expect, чтобы no-undef не ругался
+  // Исполняются в Node: конфиги сборки, оболочка Electron, скрипты.
+  {
+    files: ['*.config.js', 'electron/**/*.{js,cjs}', 'scripts/**/*.{js,mjs,cjs}'],
+    languageOptions: { globals: globals.node },
+  },
+
+  // Тесты исполняются в Node; vitest вводит globals describe/it/expect.
   {
     files: ['**/*.test.js'],
     languageOptions: {
       globals: {
+        ...globals.node,
         describe: 'readonly',
         it: 'readonly',
         expect: 'readonly',

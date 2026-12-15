@@ -20,6 +20,7 @@ import {
   flipShape,
 } from '../utils/shapeSvg'
 import {
+  BOX_GRID,
   serializeSvg,
   buildStencilJson,
   contentBox,
@@ -34,11 +35,8 @@ import { normalizeDomains } from '../constants/domains'
 
 export const SHAPE_GRID = 1
 export const PORT_GRID = 5
-/**
- * Шаг ГАБАРИТА символа при обрезке по контенту. Кратность 10 держит центр поворота
- * (w/2, h/2) на сетке: при ширине 15 центр 7.5 увёл бы порты на полуклетку.
- */
-export const BOX_GRID = 10
+// Шаг габарита символа — один на обрезку, поля размера и проверку черновика.
+export { BOX_GRID }
 
 // Слот-драйвер внутренней анимации: булев режим → ключ `onoff`, режим
 // «по значению» → ключ `value` (тег, значение которого выбирает состояние).

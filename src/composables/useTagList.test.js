@@ -20,14 +20,49 @@ vi.mock('../services/idb', () => ({
   idbDel: vi.fn(async () => true),
 }))
 
-import { useTagList } from './useTagList'
-import { pickFile } from '../services/fileSystem'
-import { idbSet, idbDel } from '../services/idb'
+import { useTagList, tagListTip } from './useTagList'
+import { pickFile, getFileContentFromHandle } from '../services/fileSystem'
+import { idbGet, idbSet, idbDel } from '../services/idb'
 import { useProjectStore } from '../stores/useProjectStore'
 import { useUiStore } from '../stores/useUiStore'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 
 const tagsFile = () => new File(['PS1.ONOFF=Bool\n'], 'tags.csv')
+
+describe('useTagList — тихое перечитывание на старте', () => {
+  const handle = { name: 'tags.csv', queryPermission: async () => 'granted' }
+  const stored = (map) => idbGet.mockImplementation(async (key) => map[key] ?? null)
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    idbSet.mockResolvedValue(true)
+  })
+
+  it('файл не менялся — время загрузки в подсказке не сдвигается', async () => {
+    const at = '2026-12-14T08:05:00.000Z'
+    stored({
+      tagListHandle: handle,
+      'project:tags': 'PS1.ONOFF=Bool\n',
+      'project:tagsSource': { name: 'tags.csv', at },
+    })
+    getFileContentFromHandle.mockResolvedValue('PS1.ONOFF=Bool\n')
+    await useTagList().tryRestoreTagListHandle()
+    expect(idbSet).not.toHaveBeenCalledWith('project:tagsSource', expect.anything())
+  })
+
+  it('файл изменился — источник с новым временем', async () => {
+    stored({
+      tagListHandle: handle,
+      'project:tags': 'OLD=Bool\n',
+      'project:tagsSource': { name: 'tags.csv', at: '2026-12-14T08:05:00.000Z' },
+    })
+    getFileContentFromHandle.mockResolvedValue('PS1.ONOFF=Bool\n')
+    await useTagList().tryRestoreTagListHandle()
+    expect(useProjectStore().tagSource.name).toBe('tags.csv')
+    expect(idbSet).toHaveBeenCalledWith('project:tagsSource', useProjectStore().tagSource)
+  })
+})
 
 describe('useTagList — выбор файла без handle', () => {
   beforeEach(() => {
@@ -47,6 +82,15 @@ describe('useTagList — выбор файла без handle', () => {
     expect(idbSet).not.toHaveBeenCalledWith('tagListHandle', expect.anything())
     // Прежний handle снимаем: иначе restore на старте перечитал бы ДРУГОЙ файл.
     expect(idbDel).toHaveBeenCalledWith('tagListHandle')
+  })
+
+  it('запоминает, откуда взят tag-list: имя файла и время — в стор и в IDB', async () => {
+    pickFile.mockResolvedValue({ file: tagsFile(), handle: null })
+    await useTagList().pickTagList()
+    const source = useProjectStore().tagSource
+    expect(source.name).toBe('tags.csv')
+    expect(Number.isNaN(Date.parse(source.at))).toBe(false)
+    expect(idbSet).toHaveBeenCalledWith('project:tagsSource', source)
   })
 
   it('есть FSA: handle уходит в IDB для тихого обновления', async () => {
@@ -78,6 +122,20 @@ describe('useTagList — выбор файла без handle', () => {
     expect(await pickTagList()).toBe(false)
     expect(notify.warn).toHaveBeenCalled()
     expect(useProjectStore().tags).toEqual([])
+  })
+})
+
+describe('tagListTip — подсказка кнопки Tag-list', () => {
+  it('файл, число тегов и время загрузки', () => {
+    const at = new Date(2026, 11, 14, 11, 5).toISOString()
+    expect(tagListTip({ name: 'taglist.csv', at }, 14)).toBe(
+      'Заменить tag-list · taglist.csv · 14 тегов · загружен 14.12.2026 11:05'
+    )
+  })
+
+  it('источник неизвестен или теги ещё не поднялись — просто «Заменить»', () => {
+    expect(tagListTip(null, 14)).toBe('Заменить tag-list')
+    expect(tagListTip({ name: 'a.csv', at: new Date().toISOString() }, 0)).toBe('Заменить tag-list')
   })
 })
 

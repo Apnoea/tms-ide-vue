@@ -264,6 +264,10 @@ const animationOnly = !rangesOnly && !!presetInfo.value
 // поворот/отражение, порядок наложения, размер холста.
 const shapesLocked = rangesOnly || animationOnly
 
+// Символ из старого архива мог прийти с размером не по шагу (15, 25): сохранение его не
+// пропустит, а править размер можно только этими степперами — их и подсвечиваем.
+const sizeOffGrid = (v) => !shapesLocked && v % BOX_GRID !== 0
+
 // Несохранённое, закрытие, сохранение и сброс к набору — useEditorSave.
 const { isDirty, closeBtn, requestClose, save, canResetToPreset, confirmResetToPreset } =
   useEditorSave({ ed, editTarget, isDuplicate, rangesOnly, animationOnly })
@@ -708,6 +712,7 @@ onMounted(updateRuler)
           <InputNumber
             v-tooltip.bottom="`Ширина символа, шаг ${BOX_GRID}`"
             :model-value="meta.width"
+            :invalid="sizeOffGrid(meta.width)"
             :min="BOX_GRID"
             :step="BOX_GRID"
             v-bind="STEPPER_PROPS"
@@ -721,6 +726,7 @@ onMounted(updateRuler)
           <InputNumber
             v-tooltip.bottom="`Высота символа, шаг ${BOX_GRID}`"
             :model-value="meta.height"
+            :invalid="sizeOffGrid(meta.height)"
             :min="BOX_GRID"
             :step="BOX_GRID"
             v-bind="STEPPER_PROPS"
@@ -835,7 +841,7 @@ onMounted(updateRuler)
         <i class="pi pi-box text-surface-400" />
         <span>
           Символ из набора «{{ presetInfo.name }}» {{ presetInfo.version }}: правятся анимации —
-          состояния, диапазоны и видимость фигур. Рисунок, порты и размер задаёт набор.
+          состояния, диапазоны и привязка фигур к состояниям. Рисунок, порты и размер задаёт набор.
         </span>
       </div>
       <!-- Уголок + верхняя линейка (X) -->

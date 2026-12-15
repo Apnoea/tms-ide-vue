@@ -37,7 +37,7 @@ import {
   withImportedFormText,
 } from '../utils/formIds'
 import { RANGE_SLOT, safeFormId } from '../constants/ids'
-import { nplural } from '../utils/plural'
+import { nplural, summarizeWarnings } from '../utils/plural'
 import { normalizePresetPatch, rebaseOnPreset } from '../utils/presetPatch'
 import { usePresets } from './usePresets'
 import { useTagRebind } from './useTagRebind'
@@ -210,7 +210,7 @@ export function useProjectArchive(ctx) {
       for (const s of rebaseOverrides(await loadStencilOverrides()).items) {
         registerStencil(s.stencilJson, s.shapeSvg)
       }
-      notify.error('Импорт проекта', 'Не найдено валидных форм')
+      notify.error('Проект не открыт', 'В архиве нет ни одной формы, которую можно прочитать')
       return
     }
 
@@ -254,9 +254,7 @@ export function useProjectArchive(ctx) {
       notify.warn('Формы переименованы', head + tail)
     }
     if (parseWarnings.length) {
-      const head = parseWarnings.slice(0, 5).join('; ')
-      const tail = parseWarnings.length > 5 ? ` (+${parseWarnings.length - 5})` : ''
-      notify.warn('Часть элементов пропущена при импорте', head + tail)
+      notify.warn('Часть элементов пропущена при импорте', summarizeWarnings(parseWarnings))
     }
 
     // Активная форма рисуется сразу: символы (включая бандл-новые) уже в рантайм-
@@ -287,8 +285,8 @@ export function useProjectArchive(ctx) {
     if (!persisted) {
       applyActiveForm()
       notify.error(
-        'Проект сохранён не полностью',
-        'Браузер отклонил запись в локальное хранилище — после перезагрузки часть форм может пропасть'
+        'Проект не сохранён',
+        'Браузер отклонил запись. Проект открыт, но после перезагрузки откроется прежний — выгрузи этот в .zip, чтобы не потерять'
       )
       // Наборы к этому моменту уже поставлены — о них надо сказать и здесь.
       reportProjectPresets(presetReport, drawingReset)
@@ -360,7 +358,9 @@ export function useProjectArchive(ctx) {
     }
     if (report.skipped.length) what.push(`не установлены: ${report.skipped.join(', ')}`)
     if (drawingReset.length) {
-      what.push(`видимость фигур сброшена (другая версия набора): ${drawingReset.join(', ')}`)
+      what.push(
+        `привязка фигур к состояниям сброшена (другая версия набора): ${drawingReset.join(', ')}`
+      )
     }
     if (!report.saved) what.push('браузер отклонил запись — после перезагрузки наборов не будет')
     if (!what.length) return
@@ -467,7 +467,9 @@ export function useProjectArchive(ctx) {
         }
         // Отцепленный конец меняет схему связей — в сводку предупреждений экспорта.
         if (synced.detached.length) {
-          exportWarnings.push(`${id}: отцеплено проводов (порт удалён): ${synced.detached.length}`)
+          exportWarnings.push(
+            `${id}: у символа больше нет порта — отцеплено проводов: ${synced.detached.length}`
+          )
         }
         await nextTick() // дать paper отрисовать линии (exporter читает их DOM-путь)
         const result = exportProject(graph, paper, { background: workspace.formBgOf(id) })
@@ -512,9 +514,7 @@ export function useProjectArchive(ctx) {
           nplural(stencils.length, 'символ', 'символа', 'символов')
       )
       if (exportWarnings.length) {
-        const head = exportWarnings.slice(0, 5).join('; ')
-        const tail = exportWarnings.length > 5 ? ` (+${exportWarnings.length - 5})` : ''
-        notify.warn('Экспорт с предупреждениями', head + tail)
+        notify.warn('Экспорт с предупреждениями', summarizeWarnings(exportWarnings))
       }
     } catch (e) {
       if (e?.name !== 'AbortError') {

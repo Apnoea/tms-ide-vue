@@ -311,7 +311,9 @@ describe('правки проекта при установке', () => {
     await usePresets().installPresetFromFile()
     expect(mockNotify.warn).toHaveBeenCalledWith(
       'Набор установлен',
-      expect.stringMatching(/видимость фигур сброшена: demo_qw.*не перенеслась: demo_qw/)
+      expect.stringMatching(
+        /привязка фигур к состояниям сброшена: demo_qw.*не перенеслась: demo_qw/
+      )
     )
   })
 

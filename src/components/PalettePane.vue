@@ -224,20 +224,17 @@ function confirmDeleteStencil(event, stencil) {
     target: event.currentTarget,
     message: `Удалить символ «${stencil.label}»?`,
     acceptLabel: 'Удалить',
-    accept: () => removeStencil(stencil.id),
+    accept: () => removeStencil(stencil),
   })
 }
-async function removeStencil(id) {
+async function removeStencil({ id, label }) {
   unregisterStencil(id)
   await removeStencilOverride(id) // снять IDB-оверрайд, иначе он вернул бы символ на reload
   canvas.markDirty() // состав library/ в .zip изменился → проект разошёлся с экспортом
   const ok = await deleteStencilFromDisk(id)
-  if (ok) notify.success('Символ удалён', id)
+  if (ok) notify.success('Символ удалён', label || id)
   else
-    notify.warn(
-      'Символ удалён',
-      'Файл на диске не удалён (dev-плагин недоступен) — после перезагрузки может вернуться'
-    )
+    notify.warn('Символ удалён', 'Если символ встроен в программу, после перезагрузки он вернётся')
 }
 </script>
 

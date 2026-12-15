@@ -157,7 +157,7 @@ const {
   stepBack,
   stepForward,
   canStepBack,
-} = useSimulation()
+} = useSimulation({ owner: true })
 const { copySelection, pasteClipboard, duplicateSelection, hasClipboard } = useClipboard({
   scheduleSnapshot,
 })

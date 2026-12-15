@@ -17,3 +17,16 @@ function plural(n, one, few, many) {
 export function nplural(n, one, few, many) {
   return `${n} ${plural(n, one, few, many)}`
 }
+
+/**
+ * Предупреждения → текст тоста: одинаковые схлопнуты в «(×N)» — один пропавший символ
+ * на двадцати ячейках не должен вытеснить остальное, — первые `max` текстом, прочие
+ * счётчиком.
+ */
+export function summarizeWarnings(list, max = 5) {
+  const counts = new Map()
+  for (const w of list) counts.set(w, (counts.get(w) || 0) + 1)
+  const items = [...counts].map(([w, n]) => (n > 1 ? `${w} (×${n})` : w))
+  const tail = items.length > max ? ` (+${items.length - max})` : ''
+  return items.slice(0, max).join('; ') + tail
+}

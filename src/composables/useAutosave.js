@@ -10,7 +10,7 @@ import { parseTagList } from '../services/tagList'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { useProjectStore } from '../stores/useProjectStore'
 import { useCanvas } from './useCanvas'
-import { TAG_LIST_HANDLE_KEY } from './useTagList'
+import { TAG_LIST_HANDLE_KEY, TAG_SOURCE_KEY, rememberTagSource } from './useTagList'
 
 // Граф каждой формы — отдельным ключом: autosave переписывает только активную. Мета —
 // порядок форм и активная, теги — сырой tag-list.
@@ -111,7 +111,10 @@ export function useAutosave({ restoringHistory }) {
 
     // Теги проекта (если были сохранены с проектом) — поднимаем в стор.
     const tagsText = await idbGet(TAGS_KEY)
-    if (tagsText) project.setTags(parseTagList(tagsText))
+    if (tagsText) {
+      project.setTags(parseTagList(tagsText))
+      project.setTagSource(await idbGet(TAG_SOURCE_KEY))
+    }
 
     const activeJson = workspace.getFormGraph(workspace.activeFormId) || { cells: [] }
     return withRestoreGuard(restoringHistory, () => {
@@ -149,6 +152,9 @@ export function useAutosave({ restoringHistory }) {
   // Что уже лежит в IDB под активной формой (`{ id, str }`): повторная запись того же
   // графа — это structuredClone блоба на сотни КБ. null = неизвестно, пишем.
   let lastSaved = null
+  // Отложенная запись меты по вотчеру (ниже) и пауза вотчера на время replaceProject.
+  let metaTimer = null
+  let replacing = false
 
   /**
    * Сохраняет активную форму (граф → стор + IndexedDB). Fire-and-forget.
@@ -194,34 +200,53 @@ export function useAutosave({ restoringHistory }) {
   ) {
     // Хранилище не читается — не пишем: импорт потерял бы данные проекта.
     if (readOnly()) return false
-    // GC форм прежнего проекта: restore идёт по formIds меты, а старые ключи копили бы
-    // мёртвые блобы до квоты. Чистим ДО записи новых.
     lastSaved = null // проект меняется целиком — прежняя запись ни о чём не говорит
-    await idbDel(TRASH_KEY) // корзина от прежнего проекта: возвращать её формы некуда
-    const keep = new Set(forms.map((f) => formKey(f.id)))
-    for (const key of await idbKeys()) {
-      if (key.startsWith('project:form:') && !keep.has(key)) await idbDel(key)
-    }
+    clearTimeout(metaTimer) // отложенная мета прежнего проекта легла бы поверх
     let ok = true
     for (const f of forms) ok = (await idbSet(formKey(f.id), toPlain(f.graphJson))) && ok
-    workspace.loadForms(forms, forms[0]?.id ?? null)
-    workspace.setFormTree(hierarchy)
-    workspace.setProjectName(projectName) // до persistMeta — уедет в мету
-    // Фон и названия форм — после loadForms: загрузка отбрасывает ключи форм, которых в
-    // проекте нет.
-    workspace.loadFormBg(projectMeta?.formBg)
-    workspace.loadFormTitle(projectMeta?.formTitle)
-    workspace.loadFormDescription(projectMeta?.formDescription)
-    ok = (await persistMeta()) && ok
-    // Только если проект принёс теги: иначе project:tags в IDB не затираем.
-    if (tagsText != null) {
-      ok = (await idbSet(TAGS_KEY, tagsText)) && ok
-      project.setTags(parseTagList(tagsText))
-      // Handle прежнего файла снимаем вместе с его тегами: tryRestoreTagListHandle на
-      // старте перечитал бы его и заменил теги открытого проекта чужими.
-      await idbDel(TAG_LIST_HANDLE_KEY)
+    replacing = true
+    try {
+      workspace.loadForms(forms, forms[0]?.id ?? null)
+      workspace.setFormTree(hierarchy)
+      workspace.setProjectName(projectName) // до persistMeta — уедет в мету
+      // Фон и названия форм — после loadForms: загрузка отбрасывает ключи форм, которых в
+      // проекте нет.
+      workspace.loadFormBg(projectMeta?.formBg)
+      workspace.loadFormTitle(projectMeta?.formTitle)
+      workspace.loadFormDescription(projectMeta?.formDescription)
+    } finally {
+      replacing = false
     }
-    if (!ok) canvas.setSaveError(true) // статус-полоса покажет «не сохранено»
+    const tagSourceName = `архив «${projectName || 'проект'}»`
+    if (tagsText != null) {
+      project.setTags(parseTagList(tagsText))
+      // В память — сразу, в IDB — ниже, вместе с текстом: подсказка кнопки Tag-list
+      // описывает открытые теги, даже если запись не прошла.
+      project.setTagSource({ name: tagSourceName, at: new Date().toISOString() })
+    }
+    // Мета, теги и уборка прежнего проекта — только когда новые формы легли целиком:
+    // оборвись запись (квота) — в хранилище остаётся прежний проект и откроется после
+    // перезагрузки, а не обрывок нового. Сессия при этом работает с новым из памяти.
+    if (ok) ok = await persistMeta()
+    // Только если проект принёс теги: иначе project:tags в IDB не затираем. Handle
+    // прежнего файла снимаем вместе с его тегами: tryRestoreTagListHandle на старте
+    // перечитал бы его и заменил теги открытого проекта чужими.
+    if (ok && tagsText != null) {
+      ok = await idbSet(TAGS_KEY, tagsText)
+      if (ok) await idbDel(TAG_LIST_HANDLE_KEY)
+      if (ok) await rememberTagSource(project, tagSourceName)
+    }
+    if (ok) {
+      // Формы прежнего проекта: restore идёт по formIds меты, а старые ключи копили бы
+      // мёртвые блобы до квоты. Корзина — тоже прежнего: возвращать её формы некуда.
+      await idbDel(TRASH_KEY)
+      const keep = new Set(forms.map((f) => formKey(f.id)))
+      for (const key of await idbKeys()) {
+        if (key.startsWith('project:form:') && !keep.has(key)) await idbDel(key)
+      }
+    } else {
+      canvas.setSaveError(true) // статус-полоса покажет «не сохранено»
+    }
     return ok
   }
 
@@ -266,17 +291,27 @@ export function useAutosave({ restoringHistory }) {
     return idbDel(formKey(id))
   }
 
-  // Липкие настройки провода, названия и описания форм живут в мете, а её пишут только
-  // операции с формами — поэтому свой вотчер. Отложенно: пикер цвета сыплет событиями
-  // на каждое движение курсора, а мета пишется целиком. Глубокое сравнение не нужно —
-  // сеттеры стора собирают новый объект.
-  let metaTimer = null
+  // Липкие настройки провода, имя проекта, названия и описания форм живут в мете, а её
+  // пишут только операции с формами — поэтому свой вотчер. Отложенно: пикер цвета сыплет
+  // событиями на каждое движение курсора, а мета пишется целиком. Глубокое сравнение не
+  // нужно — сеттеры стора собирают новый объект.
+  //
+  // Синхронно и с паузой на `replaceProject`: замена проекта сама решает, писать ли мету
+  // (только когда формы легли целиком). Отложенная запись отсюда после неудачного импорта
+  // затёрла бы мету прежнего проекта, который в хранилище остался целым.
   watch(
-    [() => workspace.wireStyle, () => workspace.formTitle, () => workspace.formDescription],
+    [
+      () => workspace.wireStyle,
+      () => workspace.projectName,
+      () => workspace.formTitle,
+      () => workspace.formDescription,
+    ],
     () => {
+      if (replacing) return
       clearTimeout(metaTimer)
       metaTimer = setTimeout(persistMeta, 300)
-    }
+    },
+    { flush: 'sync' }
   )
   onBeforeUnmount(() => clearTimeout(metaTimer))
 

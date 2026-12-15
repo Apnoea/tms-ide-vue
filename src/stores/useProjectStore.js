@@ -13,6 +13,16 @@ export const useProjectStore = defineStore('project', () => {
     tags.value = newTags
   }
 
+  // Откуда взят tag-list: `{ name, at }` — имя файла (или архива проекта) и время загрузки
+  // ISO-строкой. Только для подсказки кнопки Tag-list: по счётчику не понять, тот ли файл.
+  const tagSource = ref(null)
+
+  function setTagSource(src) {
+    const name = typeof src?.name === 'string' ? src.name.trim().slice(0, 200) : ''
+    const at = typeof src?.at === 'string' && !Number.isNaN(Date.parse(src.at)) ? src.at : null
+    tagSource.value = name && at ? { name, at } : null
+  }
+
   // Фильтры пикеров живут здесь, а не в каждом компоненте: булевы слоты и условия
   // берут booleanTags, пороги диапазонов — numericTags (булев, текстовый или бинарный
   // тег числом не сравнить), подпись со значением — valueTags: числа и строки (строка
@@ -31,5 +41,15 @@ export const useProjectStore = defineStore('project', () => {
     () => new Set(tags.value.filter((t) => isStringType(t.type)).map((t) => t.name))
   )
 
-  return { tags, setTags, booleanTags, numericTags, valueTags, tagNames, stringTagNames }
+  return {
+    tags,
+    setTags,
+    tagSource,
+    setTagSource,
+    booleanTags,
+    numericTags,
+    valueTags,
+    tagNames,
+    stringTagNames,
+  }
 })

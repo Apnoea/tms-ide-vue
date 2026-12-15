@@ -276,10 +276,17 @@ describe('stencilDraftProblems', () => {
     expect(stencilDraftIssues(ok, [])).toContain('Добавь хотя бы одну фигуру')
   })
 
-  it('требует размеры кратные 5 (минимум 10)', () => {
-    const issues = stencilDraftIssues({ ...ok, width: 12, height: 0 }, shape)
-    expect(issues).toContain('Ширина кратна 5')
-    expect(issues).toContain('Высота кратна 5')
+  it('требует размеры кратные шагу габарита 10 — тому же, что у полей размера и обрезки', () => {
+    const issues = stencilDraftIssues({ ...ok, width: 15, height: 0 }, shape)
+    expect(issues).toContain('Ширина кратна 10')
+    expect(issues).toContain('Высота кратна 10')
+    expect(stencilDraftIssues({ ...ok, width: 30, height: 40 }, shape)).toEqual([])
+  })
+
+  it('у символа набора размер не проверяется: его задаёт набор', () => {
+    const odd = { ...ok, width: 25, height: 15 }
+    const problems = stencilDraftProblems(odd, shape, [], { checkSize: false })
+    expect(problems.filter((p) => p.field === 'width' || p.field === 'height')).toEqual([])
   })
 })
 

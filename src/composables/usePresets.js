@@ -228,7 +228,7 @@ export function usePresets() {
       )
     }
     if (report.drawingReset.length) {
-      what.push(`видимость фигур сброшена: ${report.drawingReset.join(', ')}`)
+      what.push(`привязка фигур к состояниям сброшена: ${report.drawingReset.join(', ')}`)
     }
     if (report.dropped.length)
       what.push(`часть настроек не перенеслась: ${report.dropped.join(', ')}`)

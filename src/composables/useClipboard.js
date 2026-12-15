@@ -295,7 +295,7 @@ export function useClipboard({ scheduleSnapshot }) {
     if (result.added) {
       notify.success(successLabel, describePasted(result.added, result.linksAdded, result.skipped))
     } else {
-      notify.warn(failLabel, 'Не удалось создать копии — символы не найдены в реестре')
+      notify.warn(failLabel, 'Этих символов нет в палитре — вставить нечего')
     }
     return result
   }

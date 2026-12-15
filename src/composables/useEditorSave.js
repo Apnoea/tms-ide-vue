@@ -71,7 +71,9 @@ export function useEditorSave({ ed, editTarget, isDuplicate, rangesOnly, animati
       .map((s) => s.id)
       .filter((id) => id !== editing)
     // Проверки черновика — про фигуры и поля, которых у программного символа не правят.
-    const problems = rangesOnly ? [] : stencilDraftProblems(meta, shapes.value, existingIds)
+    const problems = rangesOnly
+      ? []
+      : stencilDraftProblems(meta, shapes.value, existingIds, { checkSize: !animationOnly })
     if (problems.length) {
       notify.warn('Проверь символ', problems.map((p) => p.message).join('; '))
       // Поля символа подсвечены в его панели, а её не видно, пока выделены фигуры.
@@ -104,12 +106,9 @@ export function useEditorSave({ ed, editTarget, isDuplicate, rangesOnly, animati
     }
 
     if (editing) await syncInstancesAndReport(json.id, prev, 'Символ обновлён')
-    else if (onDisk) notify.success('Символ создан', json.id)
+    else if (onDisk) notify.success('Символ создан', json.label || json.id)
     else {
-      notify.success(
-        'Символ создан',
-        'Переживёт перезагрузку; файл в src/library/ появится только в dev-режиме'
-      )
+      notify.success('Символ создан', 'Он в палитре и попадёт в архив проекта при выгрузке')
     }
     ui.closeStencilEditor()
   }

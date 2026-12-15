@@ -990,7 +990,7 @@ describe('exportProject', () => {
     const parsed = parseSvgProject(result.svgText)
     expect(parsed.cells.filter((c) => c.type === 'standard.Link')).toHaveLength(0)
     // Пропущенный провод — не молча: попадает в warnings (доходит до пользователя).
-    expect(result.warnings.some((w) => w.includes('L1'))).toBe(true)
+    expect(result.warnings.some((w) => w.includes('Провод не удалось построить'))).toBe(true)
     warn.mockRestore()
   })
 
@@ -1002,7 +1002,7 @@ describe('exportProject', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     const result = exportProject(mockGraph([a, b], [link]))
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('порт "ghost"'))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('порта «ghost»'))
     const parsed = parseSvgProject(result.svgText)
     expect(parsed.cells.filter((c) => c.type === 'standard.Link')).toHaveLength(1)
     // Тихий сдвиг в центр — тоже в warnings.

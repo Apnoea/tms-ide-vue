@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nplural } from './plural'
+import { nplural, summarizeWarnings } from './plural'
 
 describe('nplural', () => {
   it('1, 21, 31 → one form', () => {
@@ -27,5 +27,15 @@ describe('nplural', () => {
     expect(nplural(12, 'тег', 'тега', 'тегов')).toBe('12 тегов')
     expect(nplural(13, 'тег', 'тега', 'тегов')).toBe('13 тегов')
     expect(nplural(14, 'тег', 'тега', 'тегов')).toBe('14 тегов')
+  })
+})
+
+describe('summarizeWarnings', () => {
+  it('повторы схлопываются в ×N, порядок — по первому появлению', () => {
+    expect(summarizeWarnings(['a', 'b', 'a', 'a'])).toBe('a (×3); b')
+  })
+
+  it('сверх max — счётчиком', () => {
+    expect(summarizeWarnings(['a', 'b', 'c'], 2)).toBe('a; b (+1)')
   })
 })

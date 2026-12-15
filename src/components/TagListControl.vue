@@ -10,12 +10,12 @@ import Badge from 'primevue/badge'
 import { storeToRefs } from 'pinia'
 import TagRebindDialog from './TagRebindDialog.vue'
 import { useProjectStore } from '../stores/useProjectStore'
-import { useTagList } from '../composables/useTagList'
+import { useTagList, tagListTip } from '../composables/useTagList'
 import { useTagRebind } from '../composables/useTagRebind'
 import { idbGet } from '../services/idb'
 
 const project = useProjectStore()
-const { tags } = storeToRefs(project)
+const { tags, tagSource } = storeToRefs(project)
 const { pickTagList, tryRestoreTagListHandle } = useTagList()
 const { openRebind } = useTagRebind()
 
@@ -24,6 +24,9 @@ const { openRebind } = useTagRebind()
 // и уточняем по IDB; для общего случая (теги были) перехода нет.
 const hasPersistedTags = ref(true)
 const tagListPresent = computed(() => tags.value.length > 0 || hasPersistedTags.value)
+const buttonTip = computed(() =>
+  tagListPresent.value ? tagListTip(tagSource.value, tags.value.length) : 'Загрузить tag-list'
+)
 
 onMounted(async () => {
   hasPersistedTags.value = !!(await idbGet('project:tags'))
@@ -34,7 +37,7 @@ onMounted(async () => {
 <template>
   <div class="flex items-center gap-1">
     <Button
-      v-tooltip.bottom="tagListPresent ? 'Заменить tag-list' : 'Загрузить tag-list'"
+      v-tooltip.bottom="buttonTip"
       icon="pi pi-tags"
       :severity="tagListPresent ? 'secondary' : 'primary'"
       :text="tagListPresent"

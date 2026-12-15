@@ -153,7 +153,7 @@ describe('parseSvgProject', () => {
     expect(links[0].source).toEqual({ id: 'a' })
     expect(links[0].target).toEqual({ x: 10, y: 10 })
     expect(out.cells.filter((c) => c.type === 'tms.Stencil').map((c) => c.id)).toEqual(['a'])
-    expect(out.errors.some((e) => /восстановлен по геометрии/.test(e))).toBe(true)
+    expect(out.errors.some((e) => /оставлен свободным/.test(e))).toBe(true)
   })
 
   it('свободный конец (провод отцепили от порта) переживает round-trip как точка', () => {
@@ -202,7 +202,7 @@ describe('parseSvgProject', () => {
     const link1 = out.cells.find((c) => c.type === 'standard.Link')
     // Порт `top` cell_qw стоит на (10,0) — ровно там, где начинается путь.
     expect(link1.source).toEqual({ id: 'a', port: 'top' })
-    expect(out.errors.some((e) => /порту "p2".*восстановлена по геометрии/.test(e))).toBe(true)
+    expect(out.errors.some((e) => /порта «p2».*в той же точке/.test(e))).toBe(true)
   })
 
   it('несуществующий порт без совпадения по геометрии — привязка к символу целиком', () => {
@@ -216,7 +216,7 @@ describe('parseSvgProject', () => {
     const out = parseSvgProject(svg)
     const link1 = out.cells.find((c) => c.type === 'standard.Link')
     expect(link1.source).toEqual({ id: 'a' })
-    expect(out.errors.some((e) => /конец отвязан/.test(e))).toBe(true)
+    expect(out.errors.some((e) => /прицеплен к символу целиком/.test(e))).toBe(true)
   })
 
   it('порт своей ячейки предпочитается чужому в той же точке', () => {
@@ -247,7 +247,7 @@ describe('parseSvgProject', () => {
     </svg>`)
     expect(out.cells.find((c) => c.id === 'a').tms.busId).toBe('bus')
     expect(out.cells.find((c) => c.id === 'b').tms.busId).toBeUndefined()
-    expect(out.errors.some((e) => e.includes('ghost'))).toBe(true)
+    expect(out.errors.some((e) => e.includes('закрепление снято'))).toBe(true)
   })
 
   it('без geometry и без привязки провод отбрасывается', () => {
