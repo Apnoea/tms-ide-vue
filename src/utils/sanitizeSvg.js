@@ -3,6 +3,7 @@
  * v-html и appendChild. Чистится на входе в реестр — дальше по конвейеру svgText
  * считается безопасным. Whitelist, а не blacklist: список нужного закрыт.
  */
+import { parseSvgRoot } from './xml'
 
 // Сравниваем в нижнем регистре: у SVG имена camelCase (`viewBox`,
 // `linearGradient`), а разметка бывает и в другом регистре.
@@ -103,13 +104,11 @@ export function sanitizeSvgMarkup(svg) {
   if (!svg || typeof svg !== 'string') return { svg: '', removed: [] }
   // Без DOM (node-тесты) разметка никуда не вставляется — отдаём как есть.
   if (typeof DOMParser === 'undefined') return { svg, removed: [] }
-  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
-  if (doc.getElementsByTagName('parsererror').length > 0) {
-    return { svg: '', removed: ['разметка не разобралась'] }
-  }
+  const root = parseSvgRoot(svg)
+  if (!root) return { svg: '', removed: ['разметка не разобралась'] }
   const removed = new Set()
-  scrub(doc.documentElement, removed)
-  return { svg: new XMLSerializer().serializeToString(doc.documentElement), removed: [...removed] }
+  scrub(root, removed)
+  return { svg: new XMLSerializer().serializeToString(root), removed: [...removed] }
 }
 
 /** Рекурсивная чистка узла на месте: сначала атрибуты, потом дети. */

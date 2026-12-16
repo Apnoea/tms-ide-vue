@@ -19,6 +19,7 @@ import {
   isFreeEnd,
   endPoint,
   linkDefaultsFor,
+  linkModelProps,
   linkRouting,
   arrowInsetStraight,
 } from './linkDefaults'
@@ -315,6 +316,24 @@ describe('маршрут провода', () => {
     expect(cfg.router.name).toBe('gridRightAngle')
     expect(cfg.connector.name).toBe('jumpover')
     expect(cfg.attrs.line.strokeWidth).toBe(2) // остальные дефолты на месте
+  })
+
+  it('модель провода по tms: маршрут, стиль в attrs и копия tms', () => {
+    const tms = { route: 'straight', strokeColor: '#ff0000', strokeWidth: 3 }
+    const props = linkModelProps(tms)
+    expect(props.router.name).toBe('normal')
+    expect(props.attrs.line).toMatchObject({ stroke: '#ff0000', strokeWidth: 3 })
+    expect(props.tms).toEqual(tms)
+    expect(props.tms).not.toBe(tms) // tms источника (буфер, стиль инструмента) не делится
+  })
+
+  it('модель провода без tms — дефолты, без пустого tms и attrs-переопределений', () => {
+    for (const tms of [undefined, null, {}]) {
+      const props = linkModelProps(tms)
+      expect(props.router.name).toBe('gridRightAngle')
+      expect(props).not.toHaveProperty('tms')
+      expect(props.attrs).toEqual(linkDefaultsFor({}).attrs)
+    }
   })
 
   it('прямой — без автоизломов и без мостиков', () => {

@@ -50,6 +50,41 @@ describe('useEditorDraw', () => {
     expect(ed.shapes.value[0].points).toHaveLength(3)
   })
 
+  it('смена инструмента посреди ломаной: от двух точек — открытая ломаная, инструмент новый', () => {
+    const { ed, draw } = setup('polyline')
+    draw.onDrawDown(press(0, 0))
+    draw.onDrawDown(press(10, 0))
+    ed.setTool('rect')
+    expect(ed.shapes.value[0]).toMatchObject({
+      type: 'polyline',
+      points: [
+        [0, 0],
+        [10, 0],
+      ],
+    })
+    expect(ed.shapes.value[0].closed).toBeFalsy()
+    expect(ed.tool.value).toBe('rect')
+    expect(draw.polyPreview.value).toBe('')
+
+    // Новая ломаная начинается с чистого листа, а не дописывает старую.
+    ed.setTool('polyline')
+    draw.onDrawDown(press(50, 50))
+    draw.onDrawDown(press(60, 50))
+    draw.finishPolyline()
+    expect(ed.shapes.value[1].points).toEqual([
+      [50, 50],
+      [60, 50],
+    ])
+  })
+
+  it('смена инструмента после одной точки — набор сбрасывается без фигуры', () => {
+    const { ed, draw } = setup('polyline')
+    draw.onDrawDown(press(0, 0))
+    ed.setTool('select')
+    expect(ed.shapes.value).toHaveLength(0)
+    expect(draw.polyPreview.value).toBe('')
+  })
+
   it('cancelDraw бросает начатую ломаную и сообщает, было ли что бросать', () => {
     const { ed, draw } = setup('polyline')
     expect(draw.cancelDraw()).toBe(false)

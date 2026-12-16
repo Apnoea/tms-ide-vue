@@ -10,8 +10,7 @@
  * Пока тянем, гасим выделение текста на body: иначе drag выделяет подписи палитры и
  * инспектора.
  */
-import { onBeforeUnmount, ref } from 'vue'
-import { useEventListener } from '@vueuse/core'
+import { useWidthDrag } from '../composables/useWidthDrag'
 
 const props = defineProps({
   /** С какой стороны холста колонка: у правой курсор двигает границу навстречу. */
@@ -21,40 +20,14 @@ const props = defineProps({
 
 const emit = defineEmits(['update', 'reset'])
 
-const dragging = ref(false)
-let startX = 0
-let startWidth = 0
-
-function onPointerDown(event) {
-  // Только основная кнопка: средняя панит холст, правая открывает контекст-меню.
-  if (event.button !== 0) return
-  event.preventDefault()
-  dragging.value = true
-  startX = event.clientX
-  startWidth = props.width
-  document.body.style.userSelect = 'none'
-  document.body.style.cursor = 'col-resize'
-}
-
-useEventListener(document, 'pointermove', (event) => {
-  if (!dragging.value) return
-  const delta = event.clientX - startX
-  emit('update', startWidth + (props.side === 'left' ? delta : -delta))
+const { dragging, start } = useWidthDrag({
+  getWidth: () => props.width,
+  onWidth: (width) => emit('update', width),
+  cursor: 'col-resize',
 })
 
-function stopDrag() {
-  if (!dragging.value) return
-  dragging.value = false
-  document.body.style.userSelect = ''
-  document.body.style.cursor = ''
-}
-
-useEventListener(document, 'pointerup', stopDrag)
-// Уход фокуса из окна во время drag'а (Alt+Tab) pointerup не даёт — жест завис бы.
-useEventListener(window, 'blur', stopDrag)
-// Колонку могли свернуть кнопкой прямо во время drag'а — ручка уходит вместе с ней, и
-// снятые с body стили остались бы на всём приложении (курсор-ресайз, запрет выделения).
-onBeforeUnmount(stopDrag)
+// У правой колонки граница идёт навстречу курсору.
+const onPointerDown = (event) => start(event, props.side === 'left' ? 1 : -1)
 </script>
 
 <template>

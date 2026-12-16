@@ -29,7 +29,6 @@ const props = defineProps({
    * квадрат 30×30 — высота как у компактных контролов (`.p-inputtext` в style.css),
    * иначе поле цвета раздвигает строку инспектора.
    */
-  swatchClass: { type: String, default: 'h-[30px] w-[30px]' },
 })
 
 const emit = defineEmits(['update:modelValue', 'change'])
@@ -115,8 +114,7 @@ function applyRecent(value) {
       <slot name="trigger" :open="openPopover" :color="color">
         <button
           type="button"
-          class="cursor-pointer rounded border border-surface-300 bg-surface-0 p-0.5"
-          :class="swatchClass"
+          class="h-[30px] w-[30px] cursor-pointer rounded border border-surface-300 bg-surface-0 p-0.5"
           :aria-label="`Цвет ${color}`"
           @click="openPopover($event)"
         >

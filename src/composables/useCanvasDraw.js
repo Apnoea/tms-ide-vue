@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { useCanvas } from './useCanvas'
 import { useUiStore } from '../stores/useUiStore'
@@ -56,7 +56,8 @@ export function useCanvasDraw(paperContainer, { scheduleSnapshot }) {
     return ui.canvasTool !== 'select'
   }
 
-  function commitShape(shape) {
+  /** @param {{ keepTool?: boolean }} [opts] — keepTool: инструмент уже выбран автором, не сбрасывать */
+  function commitShape(shape, { keepTool = false } = {}) {
     const graph = canvas.graphRef.value
     const paper = canvas.paperRef.value
     const cell = materializeShape(graph, paper, { ...DRAW_DEFAULTS, ...shape })
@@ -66,18 +67,31 @@ export function useCanvasDraw(paperContainer, { scheduleSnapshot }) {
     scheduleSnapshot()
     // Инструмент одноразовый, как в редакторе: нарисовал — вернулись к выбору.
     // Ломаная сама решает, когда закончила (замыкание/двойной клик).
-    ui.resetCanvasTool()
+    if (!keepTool) ui.resetCanvasTool()
   }
 
-  function finishPolyline(closed) {
+  function finishPolyline(closed, { keepTool = false } = {}) {
     const pts = dedupeAdjacent(polyPoints.value)
     polyPoints.value = []
     polyCursor = null
     drawPreview.value = null
     // Одна точка — это клик без фигуры, ломаной из неё не выйдет.
-    if (pts.length >= 2) commitShape({ type: 'polyline', points: pts, closed })
-    else ui.resetCanvasTool()
+    if (pts.length >= 2) commitShape({ type: 'polyline', points: pts, closed }, { keepTool })
+    else if (!keepTool) ui.resetCanvasTool()
   }
+
+  // Смена инструмента посреди ломаной: набранное становится открытой ломаной (одна
+  // точка — сбрасывается), выбранный инструмент остаётся. Без этого резинка тянулась бы
+  // за курсором при другом инструменте, глушила его превью, а вершины продолжились бы в
+  // следующей ломаной. Синхронно: смена «ломаная → выбор → ломаная» в одном такте
+  // иначе прошла бы незамеченной.
+  watch(
+    () => ui.canvasTool,
+    () => {
+      if (polyPoints.value.length) finishPolyline(false, { keepTool: true })
+    },
+    { flush: 'sync' }
+  )
 
   function onPointerDown(evt) {
     if (!isDrawing() || evt.button !== 0 || ui.projectBusy) return

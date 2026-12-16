@@ -62,6 +62,7 @@ import ColorField from './ColorField.vue'
 import ContextMenuItem from './ContextMenuItem.vue'
 import GlyphIcon from './GlyphIcon.vue'
 import SearchBar from './SearchBar.vue'
+import { requestPersistentStorage } from '../services/idb'
 
 const project = useProjectStore()
 const ui = useUiStore()
@@ -598,6 +599,10 @@ onMounted(async () => {
       'Локальные данные недоступны',
       'Не удалось прочитать проект из хранилища браузера. Автосохранение отключено, чтобы не потерять данные — перезагрузи страницу.'
     )
+  } else {
+    // Проект живёт в IndexedDB, а она по умолчанию вытесняемая: просим закрепить. Ответ
+    // не ждём и о нём не говорим — состояние видно в справке F1.
+    requestPersistentStorage()
   }
 
   // Удачное восстановление молчит: это штатный старт, и тост на каждой перезагрузке был

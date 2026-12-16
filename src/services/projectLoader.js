@@ -4,19 +4,13 @@
 
 import { getStencilById } from '../stencils/registry'
 import { buildPortItems } from '../stencils/svgInjector'
-import {
-  LINK_DEFAULTS,
-  endPoint,
-  isFreeEnd,
-  linkRouting,
-  linkStyleAttrs,
-  normalizeLinkZ,
-} from '../stencils/linkDefaults'
+import { endPoint, isFreeEnd, linkModelProps, normalizeLinkZ } from '../stencils/linkDefaults'
 import { ATTR_BACKGROUND, ATTR_META, CELL_META_FIELDS, LINK_META_FIELDS } from '../constants/ids'
 import { cssColor } from '../constants/animation'
 import { sanitizeShape } from '../stencils/shapeElement'
 import { isBackgroundZ, BACKGROUND_Z_BOUNDS } from '../utils/zOrder'
 import { portPoints } from '../utils/portGeom'
+import { parseSvgRoot } from '../utils/xml'
 
 /**
  * Первая и последняя точки пути провода — последняя линия обороны: если в meta конец
@@ -106,16 +100,16 @@ function readMetaFields(meta, fields, into) {
  */
 export function parseSvgProject(svgText) {
   if (!svgText || !svgText.trim()) {
-    return { ok: false, cells: [], errors: ['Пустой SVG'], stencilIds: [] }
+    return { ok: false, cells: [], errors: ['Файл формы пуст — форма пропущена'], stencilIds: [] }
   }
-  let doc
+  let root = null
   try {
-    doc = new DOMParser().parseFromString(svgText, 'image/svg+xml')
+    root = parseSvgRoot(svgText)
   } catch (e) {
-    return { ok: false, cells: [], errors: [`SVG не распарсился: ${e.message}`], stencilIds: [] }
+    console.warn('[Import] форма:', e)
   }
-  if (doc.getElementsByTagName('parsererror').length > 0) {
-    return { ok: false, cells: [], errors: ['SVG не распарсился (parse error)'], stencilIds: [] }
+  if (!root) {
+    return { ok: false, cells: [], errors: ['Форма повреждена — пропущена'], stencilIds: [] }
   }
 
   const ctx = {
@@ -133,7 +127,7 @@ export function parseSvgProject(svgText) {
     portByCellPoint: new Map(), // `${cellId}@${точка}` → порт этой же ячейки
   }
 
-  for (const g of doc.querySelectorAll(`g[${ATTR_META}]`)) {
+  for (const g of root.querySelectorAll(`g[${ATTR_META}]`)) {
     try {
       const meta = JSON.parse(g.getAttribute(ATTR_META))
       if (meta.kind === 'shape') parseShapeCell(ctx, g, meta)
@@ -143,7 +137,7 @@ export function parseSvgProject(svgText) {
       ctx.errors.push('Повреждённый символ пропущен')
     }
   }
-  for (const p of doc.querySelectorAll(`path[${ATTR_META}]`)) {
+  for (const p of root.querySelectorAll(`path[${ATTR_META}]`)) {
     try {
       parseLink(ctx, p, JSON.parse(p.getAttribute(ATTR_META)))
     } catch (e) {
@@ -159,7 +153,7 @@ export function parseSvgProject(svgText) {
     cells: ctx.cells,
     errors: ctx.errors,
     stencilIds: [...ctx.stencilIds],
-    background: cssColor(doc.documentElement.getAttribute(ATTR_BACKGROUND)) || null,
+    background: cssColor(root.getAttribute(ATTR_BACKGROUND)) || null,
   }
 }
 
@@ -254,23 +248,16 @@ function parseLink(ctx, p, meta) {
     return
   }
 
-  // Конфиг визуала (router/connector/attrs) — из общего модуля, тот же что у
-  // defaultLink: на дефолтах JointJS провод получил бы стрелку на target.
-  const link = { ...LINK_DEFAULTS, type: 'standard.Link', id: meta.id, source, target }
+  // tms-поля провода с той же чисткой, что у ячейки: архив чужой, и мусор уехал бы в
+  // следующий экспорт. Визуал (роутер, коннектор, стиль линии) — та же сборка, что у
+  // нарисованного провода: на дефолтах JointJS он получил бы стрелку на target.
+  const tms = readMetaFields(meta, LINK_META_FIELDS, {})
+  const link = { type: 'standard.Link', id: meta.id, source, target, ...linkModelProps(tms) }
   // Ручные изломы: без них роутер перестроил бы маршрут по дефолту.
   if (Array.isArray(meta.vertices) && meta.vertices.length) link.vertices = meta.vertices
   // Порядок в полосе проводов: значение из чужого архива вне полосы вынесло бы провод
   // поверх символов.
   if (meta.z != null) link.z = normalizeLinkZ(meta.z)
-  // tms-поля провода с той же чисткой, что у ячейки: архив чужой, и мусор уехал бы в
-  // следующий экспорт.
-  const tms = readMetaFields(meta, LINK_META_FIELDS, {})
-  if (Object.keys(tms).length) link.tms = tms
-  // Стиль линии из tms → attrs.line (иначе провод нарисуется дефолтным), маршрут — в
-  // роутер с коннектором.
-  const styleAttrs = linkStyleAttrs(link.tms)
-  if (styleAttrs) link.attrs = styleAttrs
-  Object.assign(link, linkRouting(link.tms?.route))
   ctx.cells.push(link)
 }
 

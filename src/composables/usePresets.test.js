@@ -61,14 +61,17 @@ vi.mock('../services/presetLibrary', async (importOriginal) => {
       if (store.bundle instanceof Error) throw store.bundle
       return store.bundle
     }),
-    loadPresets: vi.fn(async () => store.presets),
+    // Зеркало наборов общее с usePresets — заглушки обновляют его, как настоящие функции.
+    loadPresets: vi.fn(async () => (actual.installedPresets.value = store.presets)),
     presetStencilBase: vi.fn((id) => store.bases.get(id) || null),
     savePreset: vi.fn(async (p) => {
       store.presets = [...store.presets.filter((x) => x.id !== p.id), p]
+      actual.installedPresets.value = store.presets
       return store.saveOk
     }),
     removePreset: vi.fn(async (id) => {
       store.presets = store.presets.filter((p) => p.id !== id)
+      actual.installedPresets.value = store.presets
       return store.saveOk
     }),
     // Наложение правок проекта проверено в presetLibrary/presetPatch; здесь — что

@@ -517,10 +517,8 @@ export function useProjectArchive(ctx) {
         notify.warn('Экспорт с предупреждениями', summarizeWarnings(exportWarnings))
       }
     } catch (e) {
-      if (e?.name !== 'AbortError') {
-        console.error('[Export] Ошибка экспорта проекта:', e)
-        notify.error('Ошибка экспорта проекта', e.message || String(e))
-      }
+      console.error('[Export] Ошибка экспорта проекта:', e)
+      notify.error('Ошибка экспорта проекта', e.message || String(e))
     } finally {
       // Исходная форма возвращается в finally: при ошибке посреди прогона холст не
       // должен остаться на чужой. graph/paper читаются заново — могли занулиться на

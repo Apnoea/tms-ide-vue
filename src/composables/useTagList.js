@@ -101,7 +101,6 @@ export function useTagList() {
       if (suggestRebind) offerRebind()
       return true
     } catch (e) {
-      if (e.name === 'AbortError') return false
       console.error('[useTagList] Ошибка загрузки tag-list:', e)
       notify.error('Ошибка загрузки tag-list', e.message || String(e))
       return false

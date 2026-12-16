@@ -143,7 +143,7 @@ export function gridRightAngleRouter(vertices, args, linkView) {
   return route.map((p) => ({ x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g }))
 }
 
-export const LINK_DEFAULTS = {
+const LINK_DEFAULTS = {
   // anchor-aware ортогональный роутер: в отличие от manhattan не зигзагит при
   // выходе из порта в «неудобную» сторону. useVertices обязателен — без него
   // rightAngle игнорирует ручные изломы и хэндлы висят в стороне от линии.
@@ -188,6 +188,19 @@ export function linkRouting(route) {
  */
 export function linkDefaultsFor(tms) {
   return { ...LINK_DEFAULTS, ...linkRouting(tms?.route) }
+}
+
+/**
+ * Свойства новой модели провода по его tms: роутер и коннектор по маршруту, стиль линии
+ * в `attrs` (по ним рисует JointJS) и сам tms (round-trip). Общая сборка для всех мест,
+ * где провод рождается, — рисование, вставка, загрузка, врезка: собранный вручную провод
+ * терял то маршрут, то цвет. Пустой tms не пишется. Копия поверхностная — tms
+ * источника не делится с новой моделью.
+ */
+export function linkModelProps(tms) {
+  const own = tms && Object.keys(tms).length ? { ...tms } : null
+  const attrs = linkStyleAttrs(own)
+  return { ...linkDefaultsFor(own), ...(own ? { tms: own } : {}), ...(attrs ? { attrs } : {}) }
 }
 
 /**

@@ -3,6 +3,16 @@
 
 export const SVG_NS = 'http://www.w3.org/2000/svg'
 
+/**
+ * SVG-текст → корневой элемент; null — разметка не разобралась. DOMParser на битом XML
+ * не бросает, а отдаёт документ с `parsererror` (в Firefox — им же корнем), и без
+ * проверки битый файл прошёл бы как пустой.
+ */
+export function parseSvgRoot(text) {
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
+  return doc.getElementsByTagName('parsererror').length ? null : doc.documentElement
+}
+
 /** Экранирует спецсимволы для вставки текста в XML/SVG-строку (& < >). */
 export function escapeXml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

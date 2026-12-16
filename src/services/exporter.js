@@ -44,7 +44,7 @@ import {
   assignOrMergeAnimation,
   mergeBindingsIntoStencilCards,
 } from './animationCards'
-import { SVG_NS, escapeAttr } from '../utils/xml'
+import { SVG_NS, escapeAttr, parseSvgRoot } from '../utils/xml'
 import { getCellTagsFromTms } from '../utils/cellSearch'
 import { boolSourceTags } from '../utils/boolSource'
 import { nplural } from '../utils/plural'
@@ -691,10 +691,9 @@ function renderCell(c, serializer) {
 
   // Шаблонный символ приходит DOM-клоном (parser.instantiate), программный — строкой от
   // своего билдера: её парсим, чтобы вырезать корневой <svg>.
-  const sourceRoot =
-    c.svgRoot ?? new DOMParser().parseFromString(c.svgContent, 'image/svg+xml').documentElement
+  const sourceRoot = c.svgRoot ?? parseSvgRoot(c.svgContent)
   let inner = ''
-  for (const child of Array.from(sourceRoot.children)) {
+  for (const child of Array.from(sourceRoot?.children || [])) {
     inner += serializer.serializeToString(child)
   }
   // Отражение и масштаб: контент оборачиваем во внутреннюю группу (позиция и поворот —

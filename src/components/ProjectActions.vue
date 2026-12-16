@@ -55,7 +55,6 @@ async function openProject() {
   try {
     await canvas.importProjectFromArchive()
   } catch (e) {
-    if (e.name === 'AbortError') return
     console.error('[ProjectActions] Ошибка импорта проекта:', e)
     notify.error('Ошибка импорта проекта', e.message || String(e))
   } finally {

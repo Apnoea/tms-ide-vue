@@ -28,6 +28,7 @@ import {
   shapesBounds,
   translateShape,
 } from './shapeSvg'
+import { parseSvgRoot } from './xml'
 
 // Инверсия TEXT_ANCHORS из shapeSvg: `text-anchor` из файла → поле `align` модели.
 const TEXT_ALIGN_BY_ANCHOR = { start: 'left', middle: 'center', end: 'right' }
@@ -318,10 +319,10 @@ function collectShapes(parent, out, state = 'always') {
  */
 export function parseStencilSvg(svgText) {
   if (!svgText) return []
-  const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml')
-  if (doc.getElementsByTagName('parsererror').length > 0) return []
+  const root = parseSvgRoot(svgText)
+  if (!root) return []
   const out = []
-  collectShapes(doc.documentElement, out)
+  collectShapes(root, out)
   return out
 }
 

@@ -102,6 +102,32 @@ describe('spliceCellIntoLink', () => {
     expect(seg2.get('tms').rangeSource).not.toBe(cell.get('tms').rangeSource)
   })
 
+  it('вид провода — обеим половинам, наконечник конца переезжает на вторую', () => {
+    const { graph, cell, link } = makeScene()
+    link.set('tms', {
+      ...link.get('tms'),
+      strokeColor: '#ff0000',
+      strokeWidth: 4,
+      arrowStart: 'solid',
+      arrowEnd: 'open',
+    })
+    useWireSplice().spliceCellIntoLink(link, cell, { x: 100, y: 50 })
+
+    const seg2 = graph.getLinks().find((l) => l.id !== link.id)
+    expect(seg2.get('tms')).toMatchObject({
+      strokeColor: '#ff0000',
+      strokeWidth: 4,
+      arrowEnd: 'open',
+    })
+    expect(seg2.get('tms').arrowStart).toBeUndefined()
+    expect(seg2.attr('line/stroke')).toBe('#ff0000')
+    expect(seg2.attr('line/targetMarker')).toBeTruthy()
+    // Первая половина кончается на символе: начало с наконечником, конец — без.
+    expect(link.get('tms')).toMatchObject({ strokeColor: '#ff0000', arrowStart: 'solid' })
+    expect(link.get('tms').arrowEnd).toBeUndefined()
+    expect(link.attr('line/targetMarker').type).toBe('none')
+  })
+
   it('собственная конфигурация ячейки приоритетнее наследуемой от провода', () => {
     const { cell, link } = makeScene()
     cell.set('tms', { stencilId: 'cell_test_splice', rangeSource: { tag: 'OWN', ranges: [] } })

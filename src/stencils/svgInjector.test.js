@@ -535,7 +535,7 @@ describe('injectStencilSvg: hit-area и масштаб', () => {
           const el = document.createElementNS('http://www.w3.org/2000/svg', 'g')
           const body = document.createElementNS('http://www.w3.org/2000/svg', 'g')
           el.appendChild(body)
-          views.set(cell.id, { model: cell, el, findBySelector: () => body, body })
+          views.set(cell.id, { model: cell, el, body })
         }
         return views.get(cell.id)
       },

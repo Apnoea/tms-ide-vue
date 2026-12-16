@@ -20,7 +20,7 @@ import {
 import { TMSShape } from './tmsStencil'
 import { cssColor } from '../constants/animation'
 import { TEXT_SHAPE_SIZE, normalizeFont } from '../constants/text'
-import { svgEl } from '../utils/xml'
+import { svgEl, parseSvgRoot } from '../utils/xml'
 
 /** Якорь роста подписи: от какого края текст растёт при правке. Отсутствие = центр. */
 const TEXT_ALIGNS = ['left', 'center', 'right']
@@ -141,9 +141,9 @@ function injectShapeSvg(cellView) {
   if (!cellView) return false
   const shape = cellView.model.get('tms')?.shape
   if (!shape) return false
-  const found = cellView.findBySelector('body')
-  const bodyEl = found && typeof found.length === 'number' ? found[0] : found
-  const target = bodyEl || cellView.el.firstElementChild
+  // Тело ячейки — первый узел её разметки (`markup: body`): `findBySelector('body')` в
+  // JointJS 4 его не находит.
+  const target = cellView.el.firstElementChild
   if (!target) return false
 
   while (target.firstChild) target.removeChild(target.firstChild)
@@ -169,19 +169,16 @@ function shapeMarkup(shape) {
   const key = serializeShape(shape, false)
   const hit = shapeMarkupCache.get(key)
   if (hit) return hit
-  const doc = new DOMParser().parseFromString(
-    `<svg xmlns="http://www.w3.org/2000/svg">${key}</svg>`,
-    'image/svg+xml'
-  )
-  if (doc.getElementsByTagName('parsererror').length > 0) {
+  const root = parseSvgRoot(`<svg xmlns="http://www.w3.org/2000/svg">${key}</svg>`)
+  if (!root) {
     console.error('[shapeElement] Не удалось собрать SVG фигуры', shape.type)
     return null
   }
   // Кэш ограничен по размеру; сброс целиком вместо LRU — попадания дают однотипные
   // фигуры одной схемы, после сброса они наберутся заново.
   if (shapeMarkupCache.size >= SHAPE_MARKUP_LIMIT) shapeMarkupCache.clear()
-  shapeMarkupCache.set(key, doc.documentElement)
-  return doc.documentElement
+  shapeMarkupCache.set(key, root)
+  return root
 }
 
 /** Создать фигуру в графе (жест рисования). Возвращает ячейку или null. */

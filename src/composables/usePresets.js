@@ -1,6 +1,6 @@
-import { ref } from 'vue'
 import {
   comparePresetVersions,
+  installedPresets,
   loadPresets,
   pickPresetArchive,
   presetStencilBase,
@@ -24,10 +24,10 @@ import { useStencilUsage } from './useStencilUsage'
 import { nplural } from '../utils/plural'
 
 /**
- * Установленные наборы символов. Список реактивен и общий на приложение (синглтон):
- * диалог наборов и палитра смотрят на одно состояние.
+ * Установленные наборы символов — зеркало из presetLibrary: реактивно и общее на
+ * приложение, его обновляют пути записи (savePreset/removePreset) и чтение (loadPresets).
  */
-const presets = ref([])
+const presets = installedPresets
 let loaded = false
 
 export function usePresets() {
@@ -51,7 +51,7 @@ export function usePresets() {
 
   /** Поднять список из IDB (диалог зовёт при открытии). */
   async function refreshPresets() {
-    presets.value = await loadPresets()
+    await loadPresets()
     loaded = true
     return presets.value
   }
@@ -113,7 +113,6 @@ export function usePresets() {
       const incoming = new Set(preset.stencils.map((s) => s.id))
       for (const s of current?.stencils || []) if (!incoming.has(s.id)) unregisterStencil(s.id)
       if (!(await savePreset(preset))) report.saved = false
-      presets.value = [...presets.value.filter((p) => p.id !== preset.id), preset]
       ;(current ? report.updated : report.installed).push(`${label} ${preset.version}`)
     }
     for (const p of presets.value) {
@@ -201,7 +200,6 @@ export function usePresets() {
     }
     const overridesSaved = rebased.changed ? await replaceStencilOverrides(rebased.items) : true
 
-    presets.value = [...presets.value.filter((p) => p.id !== preset.id), preset]
     // Состав палитры изменился, а она целиком уезжает в `library/` архива.
     canvas.markDirty()
     // Символы набора уже стояли (прежняя версия или пришли с проектом) — экземплярам
@@ -262,7 +260,6 @@ export function usePresets() {
       await removeStencilOverride(s.id)
     }
     const ok = await removePreset(id)
-    presets.value = presets.value.filter((p) => p.id !== id)
     canvas.markDirty()
     if (ok) notify.success('Набор удалён', preset.name)
     else notify.warn('Набор удалён', 'Браузер отклонил запись — после перезагрузки он вернётся')

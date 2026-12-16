@@ -6,8 +6,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('tmsDesktop', {
-  version: process.env.TMS_APP_VERSION || '',
-  platform: process.platform,
   /** Есть ли правки, не попавшие в выгруженный .zip — main спрашивает перед закрытием. */
   setUnexported: (value) => ipcRenderer.send('tms:unexported', !!value),
 })

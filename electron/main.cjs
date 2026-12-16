@@ -203,12 +203,16 @@ function runSmoke(win) {
           })
           idb = true
         } catch { idb = false }
-        return { mounted, idb, origin: location.origin }
+        const persisted = (await navigator.storage?.persisted?.()) ?? null
+        return { mounted, idb, persisted, origin: location.origin }
       })()`)
       if (!ok.mounted) return fail('Vue не смонтирован')
       if (!ok.idb) return fail('IndexedDB недоступна')
       if (cspViolations.length) return fail(`CSP блокирует ресурс: ${cspViolations[0]}`)
-      console.log(`[smoke] ok — origin ${ok.origin}, IndexedDB доступна, CSP без нарушений`)
+      console.log(
+        `[smoke] ok — origin ${ok.origin}, IndexedDB доступна, CSP без нарушений, ` +
+          `хранилище закреплено: ${ok.persisted}`
+      )
       app.exit(0)
     } catch (e) {
       fail(String(e?.message || e))

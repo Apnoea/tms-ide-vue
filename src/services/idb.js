@@ -108,3 +108,38 @@ export async function idbDel(key) {
     /* ignore */
   }
 }
+
+/**
+ * Просит браузер держать хранилище постоянным. По умолчанию оно «best-effort»: при
+ * нехватке места браузер вправе стереть IndexedDB целиком — вместе с проектом, который
+ * живёт только здесь, пока его не выгрузили в .zip. Chrome и Edge решают без вопроса (по
+ * вовлечённости: закладка, установленное приложение), Firefox спрашивает пользователя.
+ * Уже постоянное повторно не просим — Firefox показал бы вопрос снова.
+ *
+ * @param {StorageManager} [storage]
+ * @returns {Promise<boolean|null>} true — постоянное, false — отказ или сбой, null — API нет
+ */
+export async function requestPersistentStorage(storage = globalThis.navigator?.storage) {
+  if (!storage?.persist) return null
+  try {
+    if (await storage.persisted?.()) return true
+    return await storage.persist()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Постоянное ли хранилище сейчас — без запроса (справка F1).
+ *
+ * @param {StorageManager} [storage]
+ * @returns {Promise<boolean|null>} null — API нет
+ */
+export async function isStoragePersistent(storage = globalThis.navigator?.storage) {
+  if (!storage?.persisted) return null
+  try {
+    return await storage.persisted()
+  } catch {
+    return false
+  }
+}

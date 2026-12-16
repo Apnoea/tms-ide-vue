@@ -169,9 +169,9 @@ function round3(v) {
 export function injectStencilSvg(cellView, stencil) {
   if (!cellView || !stencil) return false
 
-  const found = cellView.findBySelector('body')
-  const bodyEl = found && typeof found.length === 'number' ? found[0] : found
-  const target = bodyEl || cellView.el.firstElementChild
+  // Тело ячейки — первый узел её разметки (`markup: body`): `findBySelector('body')` в
+  // JointJS 4 его не находит.
+  const target = cellView.el.firstElementChild
   if (!target) return false
 
   while (target.firstChild) target.removeChild(target.firstChild)

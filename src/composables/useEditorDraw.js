@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { snapToGrid } from '../utils/grid'
 import { TEXT_SHAPE_SIZE } from '../constants/text'
@@ -20,7 +20,7 @@ import { SHAPE_GRID } from './useStencilEditor'
  * @param {(e: PointerEvent) => {x: number, y: number}} deps.snappedShape — то же со снапом
  */
 export function useEditorDraw({ ed, scale, unitsFromEvent, snappedShape }) {
-  const { tool, addShape, addPort } = ed
+  const { tool, addShape, addPort, setTool } = ed
 
   // Зажат ли Shift: у рисуемого эллипса он держит равные полуоси. Ref, а не shiftKey
   // события — нажатие Shift без движения мыши перерисовывает черновик сразу.
@@ -122,14 +122,33 @@ export function useEditorDraw({ ed, scale, unitsFromEvent, snappedShape }) {
 
   function finishPolyline() {
     if (tool.value !== 'polyline') return
+    commitPolyline()
+  }
+
+  /** Набранное — в открытую ломаную (от двух точек), набор сбрасывается в любом случае. */
+  function commitPolyline() {
     // Дедуп подряд идущих совпадающих точек: двойной клик добавляет лишнюю.
     const pts = polyPoints.value.filter(
       (p, i, arr) => i === 0 || p[0] !== arr[i - 1][0] || p[1] !== arr[i - 1][1]
     )
-    if (pts.length >= 2) addShape({ type: 'polyline', points: pts })
     polyPoints.value = []
     polyCursor.value = null
+    if (pts.length >= 2) addShape({ type: 'polyline', points: pts })
   }
+
+  // Смена инструмента посреди ломаной: набранное становится открытой ломаной (одна
+  // точка — сбрасывается). Без этого вершины висели бы до возврата к ломаной и
+  // продолжились бы в новой, а резинка оставалась на столе. Выбранный инструмент
+  // остаётся за автором — addShape вернул бы к выбору. Синхронно, как на холсте.
+  watch(
+    tool,
+    (next) => {
+      if (!polyPoints.value.length) return
+      commitPolyline()
+      setTool(next)
+    },
+    { flush: 'sync' }
+  )
 
   /** Бросить начатый жест (Esc); false — бросать нечего. */
   function cancelDraw() {

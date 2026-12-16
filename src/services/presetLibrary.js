@@ -9,6 +9,7 @@
 //
 // Метку `preset` в символы проставляем ЗДЕСЬ, из манифеста: автор набора не дублирует
 // её в каждом json, и версия в манифесте с версией в символах разойтись не может.
+import { shallowRef } from 'vue'
 import { unzipSync, strFromU8 } from 'fflate'
 import { PRESET_VERSION_RE, STENCIL_ID_RE } from '../constants/ids'
 import { idbTryGet, idbSet } from './idb'
@@ -180,13 +181,14 @@ async function readPresets() {
  * Зеркало установленных наборов в памяти: исходник символа нужен СИНХРОННО — правка в
  * редакторе считает отличия от него, а реестр держит уже итог с правками проекта.
  * Обновляется всеми путями записи раньше IDB: реестр к этому моменту уже изменён, и
- * зеркало не должно отставать от него даже при отказе записи.
+ * зеркало не должно отставать от него даже при отказе записи. Реактивное: его же
+ * показывает диалог наборов (usePresets), второй копии списка нет.
  */
-let installed = []
+export const installedPresets = shallowRef([])
 
 /** Исходник символа из установленного набора (`{ id, stencilJson, shapeSvg }`) или null. */
 export function presetStencilBase(stencilId) {
-  for (const p of installed) {
+  for (const p of installedPresets.value) {
     const s = (p.stencils || []).find((x) => x.id === stencilId)
     if (s) return s
   }
@@ -239,8 +241,8 @@ export async function loadPresets() {
   // Сбой чтения ≠ «наборов нет»: пустое зеркало сделало бы установленные наборы
   // неустановленными — импорт поставил бы поверх их старые версии из архива, а правка
   // символа сохранилась бы снимком вместо патча.
-  if (ok) installed = items
-  return installed
+  if (ok) installedPresets.value = items
+  return installedPresets.value
 }
 
 /**
@@ -250,7 +252,7 @@ export async function loadPresets() {
  */
 export async function savePreset(preset) {
   if (!preset?.id) return false
-  installed = [...installed.filter((p) => p.id !== preset.id), preset]
+  installedPresets.value = [...installedPresets.value.filter((p) => p.id !== preset.id), preset]
   const { ok, items } = await readPresets()
   if (!ok) return false
   const next = items.filter((p) => p.id !== preset.id)
@@ -260,7 +262,7 @@ export async function savePreset(preset) {
 
 /** Снять набор по id. `false` — хранилище не прочиталось или запись не прошла. */
 export async function removePreset(id) {
-  installed = installed.filter((p) => p.id !== id)
+  installedPresets.value = installedPresets.value.filter((p) => p.id !== id)
   const { ok, items } = await readPresets()
   if (!ok) return false
   const next = items.filter((p) => p.id !== id)

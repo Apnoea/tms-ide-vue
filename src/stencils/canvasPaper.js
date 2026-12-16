@@ -4,8 +4,7 @@ import {
   arrowInsetJumpover,
   arrowInsetStraight,
   gridRightAngleRouter,
-  linkDefaultsFor,
-  linkStyleAttrs,
+  linkModelProps,
 } from './linkDefaults'
 
 const GRID_COLOR_ON_LIGHT = '#e2e8f0' // slate-200
@@ -154,15 +153,7 @@ export function createCanvasPaper({
     // Новый провод рождается в «липких» настройках инструмента (workspace.wireStyle).
     // Стиль пишется и в tms (round-trip), и в attrs (по ним рисует JointJS); маршрут —
     // ещё и в роутер с коннектором.
-    defaultLink: () => {
-      const tms = wireStyle() || {}
-      const attrs = linkStyleAttrs(tms)
-      return new shapes.standard.Link({
-        ...linkDefaultsFor(tms),
-        ...(Object.keys(tms).length ? { tms: { ...tms } } : {}),
-        ...(attrs ? { attrs } : {}),
-      })
-    },
+    defaultLink: () => new shapes.standard.Link(linkModelProps(wireStyle())),
     validateConnection: (sourceView, sourceMagnet, targetView, targetMagnet, _end, linkView) => {
       // «на себя» и в воздух
       if (sourceView === targetView) return false

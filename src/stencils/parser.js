@@ -8,6 +8,7 @@
  */
 
 import { innerKey, resolveSlotTemplate, ATTR_PARAM, ATTR_SUFFIX } from '../constants/ids'
+import { parseSvgRoot } from '../utils/xml'
 
 /** `{slot.KEY}` → тег из slots; неразрешённый слот → null. */
 function interpolate(str, slots) {
@@ -85,9 +86,8 @@ function templateRoot(stencil) {
   if (typeof DOMParser === 'undefined') {
     throw new Error('parser: DOMParser недоступен (среда — не браузер?)')
   }
-  const doc = new DOMParser().parseFromString(stencil.svgText, 'image/svg+xml')
-  const root = doc.documentElement
-  if (root.nodeName === 'parsererror' || doc.getElementsByTagName('parsererror').length) {
+  const root = parseSvgRoot(stencil.svgText)
+  if (!root) {
     throw new Error(`parser: не удалось распарсить shape.svg символа "${stencil.id}"`)
   }
   templateCache.set(stencil, root)

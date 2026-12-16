@@ -4,12 +4,7 @@ import { getStencilById } from '../stencils/registry'
 import { materializeStencil } from '../stencils/svgInjector'
 import { isShapeCell, materializeShape } from '../stencils/shapeElement'
 import { translateShape } from '../utils/shapeSvg'
-import {
-  isFreeEnd,
-  linkDefaultsFor,
-  linkStyleAttrs,
-  normalizeLinkZ,
-} from '../stencils/linkDefaults'
+import { isFreeEnd, linkModelProps, normalizeLinkZ } from '../stencils/linkDefaults'
 import { isBackgroundZ } from '../utils/zOrder'
 import { nplural } from '../utils/plural'
 import { snapToGrid } from '../utils/grid'
@@ -191,7 +186,7 @@ export function useClipboard({ scheduleSnapshot }) {
 
     // Восстанавливаем bridge-линии: id ячеек перевешиваем через oldToNew,
     // port-id'ы остаются те же (новые ячейки того же символа имеют такие же
-    // порты). Конструируем явно через new shapes.standard.Link(linkDefaultsFor(tms)) —
+    // порты). Конструируем явно через new shapes.standard.Link(linkModelProps(tms)) —
     // иначе graph.addCell(jsonSpec) теряет router/connector/attrs (factory
     // defaultLink на JSON-path не применяется), и линки получаются «голые».
     let linksAdded = 0
@@ -209,23 +204,18 @@ export function useClipboard({ scheduleSnapshot }) {
       const target = pasteEnd(linkSnap.target)
       if (!source || !target) continue
       const linkModel = new shapes.standard.Link({
-        ...linkDefaultsFor(linkSnap.tms),
+        // Маршрут, стиль линии (толщина, цвет, наконечники) и сам tms — копия рисуется как
+        // оригинал.
+        ...linkModelProps(linkSnap.tms),
         source,
         target,
         // Изломы сдвигаем на тот же вектор, что и ячейки — маршрут сохраняет форму.
         ...(linkSnap.vertices?.length
           ? { vertices: linkSnap.vertices.map((v) => ({ x: v.x + dx, y: v.y + dy })) }
           : {}),
-        ...(linkSnap.tms ? { tms: linkSnap.tms } : {}),
         // Порядок в полосе (см. снимок): add-хендлер холста пропускает значение
         // из полосы как есть, всё прочее уводит на дно.
         z: normalizeLinkZ(linkSnap.z),
-        // Стиль линии (толщина/цвет) живёт в tms — дублируем в attrs.line, иначе
-        // копия рисуется дефолтной.
-        ...(() => {
-          const attrs = linkStyleAttrs(linkSnap.tms)
-          return attrs ? { attrs } : {}
-        })(),
       })
       graph.addCell(linkModel)
       newLinkItems.push({ kind: 'link', id: linkModel.id })

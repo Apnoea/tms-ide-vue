@@ -4,12 +4,16 @@ import { getStencilById } from '../stencils/registry'
 import { snapToGrid } from '../utils/grid'
 import { portPoints } from '../utils/portGeom'
 import { pickPassThroughPorts, spliceRotation } from '../utils/wireSplice'
-import { LINK_DEFAULTS } from '../stencils/linkDefaults'
+import { linkModelProps, syncLinkEndMarkers } from '../stencils/linkDefaults'
 import { WIRE_ROUTE_STRAIGHT } from '../constants/wire'
 import { useCanvas } from './useCanvas'
 
 // Радиус хит-теста (paper-px) для «drop попал на провод».
 const SPLIT_HIT_RANGE = 10
+
+// Вид провода, общий для обеих половин после врезки. Наконечники — отдельно: у каждой
+// половины свой конец исходного провода.
+const WIRE_LOOK_KEYS = ['strokeColor', 'strokeWidth', 'route']
 
 /**
  * Врезка символа в провод: drop символа с ≥2 портами на линию разбивает её на два
@@ -164,6 +168,19 @@ export function useWireSplice() {
     const inherited = {}
     if (linkTms.rangeSource) inherited.rangeSource = structuredClone(linkTms.rangeSource)
     if (linkTms.boolSource) inherited.boolSource = structuredClone(linkTms.boolSource)
+    // Вторая половина выглядит как исходный провод: цвет, толщина, маршрут. Наконечник
+    // конца переезжает на неё — она теперь кончается там, где кончался провод; у первой
+    // его не остаётся, иначе стрелка упиралась бы во вставленный символ.
+    const seg2Tms = structuredClone(inherited)
+    for (const key of WIRE_LOOK_KEYS) {
+      if (linkTms[key] !== undefined) seg2Tms[key] = linkTms[key]
+    }
+    if (linkTms.arrowEnd) {
+      seg2Tms.arrowEnd = linkTms.arrowEnd
+      const { arrowEnd: _moved, ...seg1Tms } = linkTms
+      link.set('tms', seg1Tms)
+      syncLinkEndMarkers(link, canvas.paperRef.value)
+    }
 
     // Сегмент 1: переиспользуем провод A→cell.in (tms остаётся на нём). Изломы —
     // только те, что были до точки врезки. Если распределить не удалось, исходные
@@ -171,13 +188,12 @@ export function useWireSplice() {
     link.set('target', { id: cell.id, port: portIn })
     if (distributed) link.vertices(seg1Vertices)
 
-    // Сегмент 2: cell.out→B с клоном анимаций провода и изломами после врезки.
+    // Сегмент 2: cell.out→B — вид провода, клон анимаций и изломы после врезки.
     const seg2 = new shapes.standard.Link({
-      ...LINK_DEFAULTS,
+      ...linkModelProps(seg2Tms),
       source: { id: cell.id, port: portOut },
       target: { id: tgtRef.id, ...(tgtRef.port ? { port: tgtRef.port } : {}) },
       ...(seg2Vertices.length ? { vertices: seg2Vertices } : {}),
-      ...(Object.keys(inherited).length ? { tms: structuredClone(inherited) } : {}),
     })
     graph.addCell(seg2)
 

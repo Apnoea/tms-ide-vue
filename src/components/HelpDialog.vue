@@ -1,12 +1,25 @@
 <script setup>
+import { ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useUiStore } from '../stores/useUiStore'
+import { isStoragePersistent } from '../services/idb'
 
 const ui = useUiStore()
 
 // Подставляет Vite (`define`). Версия — CalVer, дата — момент сборки статики.
 const appVersion = __APP_VERSION__
 const buildDate = __BUILD_DATE__
+
+// Закреплено ли хранилище (см. requestPersistentStorage): незакреплённое браузер вправе
+// очистить при нехватке места. Читаем при каждом открытии — Firefox мог спросить позже.
+const storagePersistent = ref(null)
+watch(
+  () => ui.helpOpen,
+  async (open) => {
+    if (open) storagePersistent.value = await isStoragePersistent()
+  },
+  { immediate: true }
+)
 
 // Клавиши И жесты: { keys: [...], desc }; keysAlt — альтернативный аккорд, через «/».
 // Возможности без хоткея (врезка в провод, ресайз шины, перенос анимаций) в UI
@@ -445,6 +458,11 @@ const sections = [
          искать её прокруткой в конец списка клавиш никто не станет. -->
     <div class="tms-hint mt-4 pt-3 border-t border-surface-200">
       TMS IDE {{ appVersion }} · сборка {{ buildDate }}
+      <template v-if="storagePersistent === true">· хранилище закреплено</template>
+      <div v-else-if="storagePersistent === false">
+        Хранилище браузера не закреплено: при нехватке места браузер может его очистить — держи
+        проект выгруженным в .zip
+      </div>
     </div>
   </Dialog>
 </template>
