@@ -1,4 +1,4 @@
-import { getStencilById, getAllStencils } from '../stencils/registry'
+import { getStencilById } from '../stencils/registry'
 import { instantiate } from '../stencils/parser'
 import { contentTransform, contentScales } from '../stencils/svgInjector'
 import { isShapeCell } from '../stencils/shapeElement'
@@ -602,8 +602,9 @@ function addQualityBindings(animations, c) {
 // ─── SVG ───
 
 /**
- * Сборка view.svg. data-tms-meta — авторитет для редактора при загрузке; рантайм
- * игнорирует. Порядок в файле = порядок наложения: подложка (разметка ниже проводов, см.
+ * Сборка view.svg. data-tms-meta — авторитет для редактора при загрузке; рантайм берёт из
+ * него только рамку символа (`width`/`height`) — по ней ставит невидимую подложку щелчка на
+ * всю рамку. Порядок в файле = порядок наложения: подложка (разметка ниже проводов, см.
  * utils/zOrder) идёт ПЕРЕД линиями, остальные ячейки — после. Иначе залитая плашка,
  * уведённая под провода в IDE, в view.svg снова оказалась бы поверх них.
  *
@@ -729,7 +730,9 @@ function renderCell(c, serializer) {
  * Descendant-селектор `* { stroke }` нужен из-за presentation-атрибутов внутри ячеек;
  * `animation-off` объявлен ПОСЛЕ диапазонов и перебивает их по каскаду. Правила
  * диапазонов — по цветам, реально выбранным в этой форме, со всех источников (ячейки и
- * провода).
+ * провода); цвета состояния и качество — по символам этой формы, а не всей палитры:
+ * с наборами палитра — десятки символов, и их правила раздували `<style>` каждой формы
+ * (в рантайме он к тому же действует на всю страницу).
  */
 function inlineStyles(cellExports, linkExports) {
   const indent = (rules) => rules.map((r) => `    ${r}`).join('\n')
@@ -740,8 +743,11 @@ function inlineStyles(cellExports, linkExports) {
       )
     )
   )
+  const formStencils = [...new Set(cellExports.map((c) => c.stencilId).filter(Boolean))]
+    .map(getStencilById)
+    .filter(Boolean)
   // State-color: перекрас символа по состоянию. Тот же генератор, что в симуляции.
-  const stateColorCss = indent(buildStateColorCssRules(getAllStencils()))
+  const stateColorCss = indent(buildStateColorCssRules(formStencils))
   return `  <style>
     <![CDATA[
     .${CLASS_HIDDEN} { display: none; }
@@ -753,7 +759,7 @@ ${stateColorCss}
        id подставляется в селектор внутри CDATA без эскейпа сознательно: в
        CSS-контексте escapeAttr не помог бы, безопасность держит маска реестра
        (constants/ids STENCIL_ID_RE). */
-${getAllStencils()
+${formStencils
   .filter((s) => s.quality)
   .map(
     (s) =>

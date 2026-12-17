@@ -397,7 +397,10 @@ const sections = [
   {
     title: 'Поиск',
     items: [
-      { keys: ['Ctrl', 'F'], desc: 'Найти символ по тегу или тексту' },
+      {
+        keys: ['Ctrl', 'F'],
+        desc: 'Найти символ по тегу, тексту или id элемента из рантайма (animation-…)',
+      },
       { keys: ['Enter'], keysAlt: ['F3'], desc: 'Следующее совпадение' },
       { keys: ['Shift', 'Enter'], keysAlt: ['Shift', 'F3'], desc: 'Предыдущее совпадение' },
     ],

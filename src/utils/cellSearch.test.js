@@ -91,6 +91,44 @@ describe('cellMatchesQuery', () => {
     const cell = makeCell({ shape: { type: 'text', x: 0, y: 0, text: 'Фидер №3' } })
     expect(cellMatchesQuery(cell, 'фидер')).toBe(true)
   })
+
+  // Id из рантайма (заголовок окна свойств): наладчик ищет элемент, о котором сказал
+  // оператор. Конец id — начало JointJS-id ячейки, при совпадении первых сегментов — длиннее.
+  describe('id элемента в выгрузке', () => {
+    const ID = 'e631a518-4b2c-4d1e-9f00-123456789abc'
+    const qw = { ...makeCell({ stencilId: 'cell_qw' }), id: ID }
+    const wire = { ...makeCell({}), id: ID, isLink: () => true }
+
+    it('символ — по id, с хвостом части символа и удлинённым при совпадении', () => {
+      expect(cellMatchesQuery(qw, 'animation-cell_qw-e631a518')).toBe(true)
+      expect(cellMatchesQuery(qw, 'animation-cell_qw-e631a518.true')).toBe(true)
+      expect(cellMatchesQuery(qw, 'animation-cell_qw-e631a518-4b2c')).toBe(true)
+      // Другой символ, другой id, провод с тем же id
+      expect(cellMatchesQuery(qw, 'animation-cell_qk-e631a518')).toBe(false)
+      expect(cellMatchesQuery(qw, 'animation-cell_qw-e631a519')).toBe(false)
+      expect(cellMatchesQuery(qw, 'animation-wire-e631a518')).toBe(false)
+    })
+
+    it('заголовок окна рантайма целиком и id не из UUID', () => {
+      expect(cellMatchesQuery(qw, 'выключатель · animation-cell_qw-e631a518')).toBe(true)
+      // id из чужого архива: берётся целиком, а не hex-начало «ce»
+      const custom = { ...makeCell({ stencilId: 'cell_qw' }), id: 'Cell1' }
+      const other = { ...makeCell({ stencilId: 'cell_qw' }), id: 'ce77aa00-0000' }
+      expect(cellMatchesQuery(custom, 'animation-cell_qw-cell1')).toBe(true)
+      expect(cellMatchesQuery(other, 'animation-cell_qw-cell1')).toBe(false)
+    })
+
+    it('провод — по animation-wire-…', () => {
+      expect(cellMatchesQuery(wire, 'animation-wire-e631a518')).toBe(true)
+      expect(cellMatchesQuery(wire, 'animation-cell_qw-e631a518')).toBe(false)
+    })
+
+    it('голый id — от первого сегмента UUID, короче не ищем', () => {
+      expect(cellMatchesQuery(qw, 'e631a518')).toBe(true)
+      expect(cellMatchesQuery(wire, 'e631a518-4b2c')).toBe(true)
+      expect(cellMatchesQuery(qw, 'e631a5')).toBe(false)
+    })
+  })
 })
 
 describe('getCellTags / cellHasTag', () => {

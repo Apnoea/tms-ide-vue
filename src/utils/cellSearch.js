@@ -79,6 +79,38 @@ export function getCellSearchStrings(cell) {
   return strings
 }
 
+// id элемента в выгрузке: `animation-<stencilId>-<animId>` (у части символа — с хвостом
+// `.value`, `.true`) или `animation-wire-<shortId>`. animId/shortId — начало JointJS-id
+// (exporter.uniqueShortId: первый сегмент UUID, при совпадении — длиннее; у ячейки из чужого
+// архива id бывает и не UUID — поэтому до точки или пробела, а не только hex). Маска символа —
+// `[a-z0-9_]`, без дефиса, поэтому первый дефис после неё отделяет id. Не с начала строки:
+// вставленный целиком заголовок окна рантайма — «Выключатель · animation-…».
+const EXPORT_ID_RE = /animation-([a-z0-9_]+)-([^.\s]+)/
+const WIRE_KEY = 'wire'
+// Голый id — от первого сегмента UUID целиком: короче совпадёт половина схемы.
+const BARE_ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f-]*)?$/
+
+/**
+ * Запрос — id элемента схемы? Его оператор видит в рантайме (заголовок окна свойств) и
+ * передаёт наладчику; IDE показывает тот же id в инспекторе. → `{ kind, idPrefix }`, где
+ * kind — id символа, `'wire'` или null (голый id без префикса), либо null — не id.
+ *
+ * @param {string} queryLower
+ */
+function parseExportIdQuery(queryLower) {
+  const m = EXPORT_ID_RE.exec(queryLower)
+  if (m) return { kind: m[1], idPrefix: m[2] }
+  if (BARE_ID_RE.test(queryLower)) return { kind: null, idPrefix: queryLower }
+  return null
+}
+
+function matchesExportId(cell, { kind, idPrefix }) {
+  if (!String(cell.id).toLowerCase().startsWith(idPrefix)) return false
+  if (!kind) return true
+  if (kind === WIRE_KEY) return !!cell.isLink?.()
+  return cell.get('tms')?.stencilId === kind
+}
+
 /** @param {string} queryLower — lower-case запрос (нормализует вызывающий, один раз) */
 export function cellMatchesQuery(cell, queryLower) {
   if (!queryLower) return false
@@ -86,5 +118,6 @@ export function cellMatchesQuery(cell, queryLower) {
   for (const s of strings) {
     if (s.toLowerCase().includes(queryLower)) return true
   }
-  return false
+  const idQuery = parseExportIdQuery(queryLower)
+  return !!idQuery && matchesExportId(cell, idQuery)
 }

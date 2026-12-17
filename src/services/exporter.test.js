@@ -83,6 +83,36 @@ describe('exportProject', () => {
     expect(parsed.tms.name).toBeUndefined()
   })
 
+  // Рамку из меты читает и рантайм: по `width`/`height` на группе с `data-tms-stencil` он
+  // ставит невидимую подложку на всю рамку символа — область щелчка. Без этих полей щелчок
+  // ловился бы только по линиям рисунка, и заметил бы это лишь оператор.
+  it('data-tms-meta символа: width/height ячейки — рамка щелчка в рантайме', () => {
+    const plain = mockCell({ id: 'a', stencilId: 'cell_qw', w: 20, h: 20 })
+    const stretched = mockCell({ id: 'b', stencilId: 'cell_qw', x: 100, w: 40, h: 60 })
+    const turned = {
+      ...mockCell({ id: 'c', stencilId: 'cell_qw', x: 200, w: 20, h: 40 }),
+      angle: () => 90,
+    }
+    const { svgText } = exportProject(mockGraph([plain, stretched, turned]))
+    const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml')
+    const frame = (id) => {
+      const g = doc.getElementById(`animation-cell_qw-${id}`)
+      expect(g.getAttribute('data-tms-stencil')).toBe('cell_qw')
+      const { width, height } = JSON.parse(g.getAttribute('data-tms-meta'))
+      return { width, height, transform: g.getAttribute('transform') }
+    }
+
+    expect(frame('a')).toMatchObject({ width: 20, height: 20 })
+    expect(frame('b')).toMatchObject({ width: 40, height: 60 })
+    // Поворот — в transform группы, рамка в мете — без него: подложка рантайма стоит
+    // внутри группы и поворачивается вместе с символом.
+    expect(frame('c')).toEqual({
+      width: 20,
+      height: 40,
+      transform: 'translate(200,0) rotate(90 10 20)',
+    })
+  })
+
   it('cell_qw: пишет data-tms-meta и переключение позиции через .true', () => {
     const graph = mockGraph([
       mockCell({
@@ -1376,6 +1406,27 @@ describe('цвет состояния (stateColors)', () => {
           when: { type: 'map', cases: { false: true } },
         },
       ])
+    })
+  })
+
+  // Правила цвета состояния и качества — только символам формы: с наборами палитра —
+  // десятки символов, и `<style>` каждой формы был бы в основном чужим.
+  it('CSS цвета состояния и качества — только для символов этой формы', () => {
+    withStateColorStencil(() => {
+      const style = (cells) =>
+        exportProject(mockGraph(cells)).svgText.match(/<style>[\s\S]*<\/style>/)[0]
+      const sc = mockCell({ id: 'c1', stencilId: 'cell_sc', slots: SLOTS })
+      const qk = mockCell({ id: 'k1', stencilId: 'cell_qk', x: 100 })
+
+      const withSc = style([sc])
+      expect(withSc).toContain('.animation-color-cell_sc-true')
+      // cell_tag со своими цветами состояния есть в палитре, но не на форме
+      expect(withSc).not.toContain('animation-color-cell_tag')
+      expect(withSc).not.toContain('[data-tms-stencil="cell_qk"]')
+
+      const withQk = style([qk])
+      expect(withQk).not.toContain('animation-color-cell_sc')
+      expect(withQk).toContain('[data-tms-stencil="cell_qk"].animation-off')
     })
   })
 })

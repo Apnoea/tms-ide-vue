@@ -847,7 +847,7 @@ function onCanvasMouseLeave() {
         <!-- Поиск (Ctrl+F) — в той же группе, что фон и зум: всё про просмотр схемы.
              Кнопка делает фичу видимой, а не только клавиатурной (панель SearchBar). -->
         <Button
-          v-tooltip.bottom="'Найти на схеме по тегу / тексту · Ctrl+F'"
+          v-tooltip.bottom="'Найти на схеме по тегу, тексту или id · Ctrl+F'"
           icon="pi pi-search"
           :severity="ui.searchOpen ? 'primary' : 'secondary'"
           :text="!ui.searchOpen"

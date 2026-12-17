@@ -75,7 +75,7 @@ function onKeyDown(event) {
       ref="inputRef"
       v-model="query"
       class="w-56"
-      placeholder="Найти на схеме: тег / текст"
+      placeholder="Найти: тег, текст или id"
       @keydown="onKeyDown"
     />
     <span
