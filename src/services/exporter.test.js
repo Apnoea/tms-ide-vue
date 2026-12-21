@@ -445,9 +445,12 @@ describe('exportProject', () => {
     ])
     // Главное — экспорт не бросает TypeError на vs.ranges.map.
     const anims = exportProject(graph).animations.animations
-    // Без ranges range-биндинга нет (карточка либо отсутствует, либо без тега).
+    // Без ranges range-биндинга нет (карточка либо отсутствует, либо без тега). Привязка
+    // качества по тегу шины — своя, она есть и без зон.
     const card = anims['animation-cell_bus-c1']
-    expect(card?.bindings?.some((b) => b.tag === 'X')).not.toBe(true)
+    expect(card?.bindings?.some((b) => b.tag === 'X' && b.when?.source !== 'quality')).not.toBe(
+      true
+    )
   })
 
   it('rangeSource с пустым ranges → не падает, range-карточка не создаётся', () => {
@@ -461,7 +464,8 @@ describe('exportProject', () => {
       }),
     ])
     const anims = exportProject(graph).animations.animations
-    expect(anims['animation-cell_bus-c1']?.bindings?.some((b) => b.tag === 'X')).not.toBe(true)
+    const bindings = anims['animation-cell_bus-c1']?.bindings || []
+    expect(bindings.some((b) => b.tag === 'X' && b.when?.source !== 'quality')).toBe(false)
   })
 
   it('cell_qw: свой onoff → позиция (.true), boolSource родителей → серость на outer', () => {
@@ -732,7 +736,15 @@ describe('exportProject', () => {
     expect(exported.svgText).toContain('id="animation-cell_qr-c1.false"')
   })
 
-  it('quality: cell_qk получает bad-биндинг ТОЛЬКО на outer для каждого тега', () => {
+  // Качество (constants/quality): код OPC → класс статуса, по СОБСТВЕННЫМ тегам элемента.
+  const QUALITY_CASES = [
+    { min: 64, max: 191, apply: { addClass: 'animation-q-uncertain' } },
+    { min: 0, max: 63, apply: { addClass: 'animation-q-bad' } },
+  ]
+  const qualityTags = (card) =>
+    (card?.bindings || []).filter((b) => b.when?.source === 'quality').map((b) => b.tag)
+
+  it('качество: привязки на outer по своим тегам, теги зависимостей не в счёт', () => {
     const graph = mockGraph([
       mockCell({
         id: 'c1',
@@ -747,46 +759,175 @@ describe('exportProject', () => {
     ])
     const anims = exportProject(graph).animations.animations
     const outer = anims['animation-cell_qk-c1']
-    const qBindings = outer.bindings.filter((b) => b.when?.source === 'quality')
-    expect(qBindings.map((b) => b.tag).sort()).toEqual(
-      ['PS031.UA', 'LOCAL.ONOFF', 'ОБЩИЙ.ONOFF'].sort()
-    )
-    for (const b of qBindings) {
-      expect(b.when.type).toBe('range')
-      expect(b.when.cases).toEqual([{ min: 0, max: 191, apply: { addClass: 'animation-off' } }])
+    expect(qualityTags(outer).sort()).toEqual(['LOCAL.ONOFF', 'PS031.UA'])
+    for (const b of outer.bindings.filter((x) => x.when?.source === 'quality')) {
+      expect(b.when).toEqual({ source: 'quality', type: 'range', cases: QUALITY_CASES })
     }
-    // Inner-карточки (.true / .false) quality НЕ должны иметь —
-    // animation-off на outer и так каскадит на все потомки.
+    // Внутренние карточки (.true / .false) качества не несут: класс статуса на outer
+    // достаёт метку и правило «все положения».
     for (const key of Object.keys(anims)) {
-      if (key === 'animation-cell_qk-c1') continue
-      if (!key.startsWith('animation-cell_qk-c1')) continue
-      const innerQ = (anims[key].bindings || []).filter((b) => b.when?.source === 'quality')
-      expect(innerQ).toEqual([])
+      if (key.startsWith('animation-cell_qk-c1.')) expect(qualityTags(anims[key])).toEqual([])
     }
   })
 
-  it('quality: cell_qk без тегов (голый символ) — outer-карточка не создаётся', () => {
+  it('качество: голый символ без тегов — outer-карточка не создаётся, меток нет', () => {
     const graph = mockGraph([mockCell({ id: 'c1', stencilId: 'cell_qk' })])
-    const anims = exportProject(graph).animations.animations
-    expect(anims['animation-cell_qk-c1']).toBeUndefined()
+    const { animations, svgText } = exportProject(graph)
+    expect(animations.animations['animation-cell_qk-c1']).toBeUndefined()
+    expect(svgText).not.toContain('tms-q-mark')
   })
 
-  it('quality: остальные символы (cell_qw и т.п.) quality-биндингов НЕ получают', () => {
+  // Символ без метки и без «всех положений» качество показать не может — привязки только
+  // раздули бы выгрузку.
+  it('качество: у любого символа с тегом; «без метки» без всех положений — не учитывается', () => {
+    registerStencil(
+      {
+        id: 'cell_qnone',
+        label: 'Без метки',
+        category: 'Тест',
+        width: 20,
+        height: 20,
+        slots: [{ key: 'onoff', type: 'Boolean' }],
+        qualityMark: 'none',
+      },
+      '<g><rect width="20" height="20"/></g>'
+    )
+    try {
+      const graph = mockGraph([
+        mockCell({ id: 'a', stencilId: 'cell_qw', slots: { onoff: 'A.ONOFF' } }),
+        mockCell({ id: 'b', stencilId: 'cell_qnone', x: 100, slots: { onoff: 'B.ONOFF' } }),
+      ])
+      const { animations, svgText } = exportProject(graph)
+      expect(qualityTags(animations.animations['animation-cell_qw-a'])).toEqual(['A.ONOFF'])
+      expect(qualityTags(animations.animations['animation-cell_qnone-b'])).toEqual([])
+      const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml')
+      expect(doc.querySelectorAll('[id="animation-cell_qw-a"] > .tms-q-mark')).toHaveLength(2)
+      expect(doc.querySelectorAll('[id="animation-cell_qnone-b"] > .tms-q-mark')).toHaveLength(0)
+    } finally {
+      unregisterStencil('cell_qnone')
+    }
+  })
+
+  it('качество: multi-обёртка получает привязки multiCondition, по одной на статус', () => {
     const graph = mockGraph([
       mockCell({
         id: 'c1',
         stencilId: 'cell_qw',
-        slots: { onoff: 'LOCAL.ONOFF' },
-        rangeSource: {
-          tag: 'PS031.UA',
-          ranges: [{ min: 0, max: 5, color: '#10b981' }],
-        },
+        slots: { onoff: 'OWN.ONOFF' },
+        boolSource: { groups: [['A.ONOFF'], ['B.ONOFF']] },
       }),
     ])
-    const anims = exportProject(graph).animations.animations
-    for (const card of Object.values(anims)) {
-      expect(card.bindings?.every((b) => b.when?.source !== 'quality')).toBe(true)
+    const card = exportProject(graph).animations.animations['animation-cell_qw-c1']
+    expect(card.animation).toBe('multi')
+    const layers = card.bindings.filter((b) =>
+      b.multiCondition.conditions.some((c) => c.source === 'quality')
+    )
+    expect(layers.map((b) => b.multiCondition.apply.addClass)).toEqual([
+      'animation-q-uncertain',
+      'animation-q-bad',
+    ])
+    expect(layers.map((b) => b.multiCondition.conditions[0].tag)).toEqual([
+      'OWN.ONOFF',
+      'OWN.ONOFF',
+    ])
+  })
+
+  it('качество: метки в рамке символа — значок, подложка у карточки значения', () => {
+    const graph = mockGraph([
+      {
+        ...mockCell({ id: 'q', stencilId: 'cell_qw', w: 20, h: 40, slots: { onoff: 'Q' } }),
+        angle: () => 90,
+      },
+      mockCell({
+        id: 'v',
+        stencilId: 'cell_value',
+        x: 100,
+        w: 100,
+        h: 20,
+        slots: { value_text: 'V' },
+      }),
+    ])
+    const { svgText } = exportProject(graph)
+    const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml')
+
+    // Значок на каждый статус — на правом верхнем углу рамки, знак не крутится с символом.
+    const badge = doc.querySelectorAll('[id="animation-cell_qw-q"] > .tms-q-mark')
+    expect([...badge].map((m) => m.getAttribute('class'))).toEqual([
+      'tms-q-mark tms-q-mark-uncertain',
+      'tms-q-mark tms-q-mark-bad',
+    ])
+    expect(badge[1].getAttribute('transform')).toBe('rotate(-90 20 0)')
+    expect(badge[1].querySelector('circle').getAttribute('fill')).toBe('#e11d48')
+    // Подложка карточки значения — последней, поверх её непрозрачного фона (наложение
+    // «умножение» в CSS), во всю рамку.
+    const plate = doc.querySelector('[id="animation-cell_value-v"]').lastElementChild
+    expect(plate.getAttribute('class')).toBe('tms-q-mark tms-q-mark-bad tms-q-plate')
+    expect(svgText).toContain('.tms-q-plate { mix-blend-mode: multiply; }')
+    expect([plate.tagName, plate.getAttribute('width'), plate.getAttribute('height')]).toEqual([
+      'rect',
+      '100',
+      '20',
+    ])
+  })
+
+  it('качество: своя метка и свои цвета символа поверх умолчаний', () => {
+    registerStencil(
+      {
+        id: 'cell_qown',
+        label: 'Q own',
+        category: 'Тест',
+        width: 20,
+        height: 20,
+        slots: [{ key: 'onoff', type: 'Boolean' }],
+        qualityMark: 'plate',
+        qualityColors: { uncertain: '#123456' },
+      },
+      '<g><rect width="20" height="20"/></g>'
+    )
+    try {
+      const graph = mockGraph([
+        mockCell({ id: 'c1', stencilId: 'cell_qown', slots: { onoff: 'T' } }),
+      ])
+      const doc = new DOMParser().parseFromString(exportProject(graph).svgText, 'image/svg+xml')
+      const fills = Object.fromEntries(
+        [...doc.querySelectorAll('rect.tms-q-mark')].map((r) => [
+          r.classList.contains('tms-q-mark-bad') ? 'bad' : 'uncertain',
+          r.getAttribute('fill'),
+        ])
+      )
+      expect(fills).toEqual({ uncertain: '#123456', bad: '#e11d48' })
+    } finally {
+      unregisterStencil('cell_qown')
     }
+  })
+
+  it('качество: провод — по тегу своего цвета, пунктир на линии, CSS формы', () => {
+    const bus = mockCell({
+      id: 'bus',
+      stencilId: 'cell_bus',
+      w: 80,
+      h: 8,
+      rangeSource: { tag: 'BUS.U', ranges: [{ min: 0, max: 5, color: '#10b981' }] },
+    })
+    const sym = mockCell({ id: 's', stencilId: 'cell_qw', x: 0, y: 100 })
+    const wire = mockLink({ id: 'w1', source: { id: 'bus' }, target: { id: 's' } })
+    const { animations, svgText } = exportProject(mockGraph([bus, sym], [wire]))
+    expect(qualityTags(animations.animations['animation-wire-w1'])).toEqual(['BUS.U'])
+    expect(svgText).toMatch(/<path id="animation-wire-w1"[^>]*class="tms-wire-line"/)
+    const style = svgText.match(/<style>[\s\S]*<\/style>/)[0]
+    // Пунктир по умолчанию — только у плохого; метки скрыты, класс статуса их показывает.
+    expect(style).toContain(
+      '.animation-q-bad.tms-wire-line, .animation-q-bad > .tms-wire-line { stroke-dasharray: 6 4; }'
+    )
+    expect(style).not.toContain('.animation-q-uncertain.tms-wire-line')
+    expect(style).toContain('.tms-q-mark { display: none; }')
+    expect(style).toContain('.animation-q-bad > .tms-q-mark-bad { display: inline; }')
+  })
+
+  it('качество: на форме без своих тегов правил качества нет', () => {
+    const { svgText } = exportProject(mockGraph([mockCell({ id: 'c1', stencilId: 'cell_qw' })]))
+    expect(svgText).not.toContain('tms-q-mark')
+    expect(svgText).not.toContain('animation-q-')
   })
 
   it('спецсимволы в теге слота (&, <, ") не ломают XML — round-trip через projectLoader', () => {
@@ -1416,7 +1557,7 @@ describe('цвет состояния (stateColors)', () => {
       const style = (cells) =>
         exportProject(mockGraph(cells)).svgText.match(/<style>[\s\S]*<\/style>/)[0]
       const sc = mockCell({ id: 'c1', stencilId: 'cell_sc', slots: SLOTS })
-      const qk = mockCell({ id: 'k1', stencilId: 'cell_qk', x: 100 })
+      const qk = mockCell({ id: 'k1', stencilId: 'cell_qk', x: 100, slots: { onoff: 'K1.ONOFF' } })
 
       const withSc = style([sc])
       expect(withSc).toContain('.animation-color-cell_sc-true')
@@ -1426,7 +1567,7 @@ describe('цвет состояния (stateColors)', () => {
 
       const withQk = style([qk])
       expect(withQk).not.toContain('animation-color-cell_sc')
-      expect(withQk).toContain('[data-tms-stencil="cell_qk"].animation-off')
+      expect(withQk).toContain('[data-tms-stencil="cell_qk"].animation-q-bad .animation-hidden')
     })
   })
 })

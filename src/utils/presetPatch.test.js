@@ -387,3 +387,33 @@ describe('rebaseOnPreset', () => {
     expect(r.json.presetPatch).toEqual({ states: { on: { code: '5' } } })
   })
 })
+
+// Качество сигнала у символа набора: своя метка и цвета — правка проекта, как цвета
+// состояний; возврат к поставке — пустая метка и null, а не отсутствие ключа.
+describe('качество символа в патче проекта', () => {
+  it('редактор пишет метку и цвета, патч их переносит и снимает', () => {
+    const base = symbol({})
+    const edited = symbol({ qualityMark: 'plate', qualityColors: { bad: '#123456', x: '#000' } })
+    expect(edited).toMatchObject({ qualityMark: 'plate', qualityColors: { bad: '#123456' } })
+
+    const patch = diffPresetPatch(base, edited)
+    expect(patch).toMatchObject({ qualityMark: 'plate', qualityColors: { bad: '#123456' } })
+    expect(canon(applyPresetPatch(base, patch).json)).toEqual(canon(edited))
+
+    const back = diffPresetPatch(edited, base)
+    expect(back).toMatchObject({ qualityMark: '', qualityColors: null })
+    const restored = applyPresetPatch(edited, back).json
+    expect(restored.qualityMark).toBeUndefined()
+    expect(restored.qualityColors).toBeUndefined()
+  })
+
+  it('чужой патч: незнакомая метка и битые цвета отбрасываются, «снял» остаётся', () => {
+    expect(normalizePresetPatch({ qualityMark: 'junk', qualityColors: { bad: 'x' } })).toBe(
+      undefined
+    )
+    expect(normalizePresetPatch({ qualityMark: '', qualityColors: null })).toEqual({
+      qualityMark: '',
+      qualityColors: null,
+    })
+  })
+})

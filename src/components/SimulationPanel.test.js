@@ -88,3 +88,28 @@ describe('SimulationPanel: зоны диапазонов', () => {
     expect(zones(w)).toHaveLength(0)
   })
 })
+
+// Качество тега — кнопками под строкой: хорошее по умолчанию, выбор уходит эмитом,
+// хорошее — снять запись; заданное качество, как и значение, снимает общий сброс. Строка
+// есть только у тега, чьё качество видно на схеме.
+it('SimulationPanel: качество тега — кнопки статусов, хорошее снимает', async () => {
+  const dep = { tag: 'DEP.ONOFF', kind: 'bool', type: 'Boolean', quality: false }
+  const w = mountWithApp(SimulationPanel, {
+    props: {
+      tags: [tag({ quality: true }), dep],
+      values: new Map(),
+      qualities: new Map([['P1.VALUE', 'bad']]),
+    },
+  })
+  expect(w.findAll('[data-quality="good"]')).toHaveLength(1)
+  const q = (status) => w.find(`[data-quality="${status}"]`)
+  expect(q('bad').attributes('aria-pressed')).toBe('true')
+  expect(q('good').attributes('aria-pressed')).toBe('false')
+  await q('uncertain').trigger('click')
+  await q('good').trigger('click')
+  expect(w.emitted('set-quality')).toEqual([
+    ['P1.VALUE', 'uncertain'],
+    ['P1.VALUE', null],
+  ])
+  expect(w.find('.pi-refresh').exists()).toBe(true)
+})

@@ -16,6 +16,7 @@ import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { rangeRowColor } from '../constants/animation'
+import { QUALITY_COLORS, QUALITY_LABELS, QUALITY_STATUSES } from '../constants/quality'
 import { isStringType } from '../services/tagList'
 import { rangeBound, rangeRowFor, zoneValueFor } from '../utils/simValues'
 import { rowMax } from '../utils/rangeRows'
@@ -23,10 +24,15 @@ import InspectorHeading from './InspectorHeading.vue'
 import SearchField from './SearchField.vue'
 
 const props = defineProps({
-  /** `[{ tag, kind: 'state'|'bool'|'value', states?, rangeSource?, type }]`. */
+  /**
+   * `[{ tag, kind: 'state'|'bool'|'value', states?, rangeSource?, type, quality }]`;
+   * `quality` — качество тега видно на схеме (у него строка качества).
+   */
   tags: { type: Array, required: true },
   /** Заданные вручную значения: `Map<tag, значение>`; остальные теги случайные. */
   values: { type: Object, required: true },
+  /** Качество тегов: `Map<tag, 'uncertain' | 'bad'>`; нет записи — хорошее. */
+  qualities: { type: Object, default: () => new Map() },
   /**
    * Теги выделенных на холсте элементов: пока выделение есть, список сужается до них —
    * настраивают тот символ, на который смотрят.
@@ -36,7 +42,7 @@ const props = defineProps({
   selectionLeaf: { type: String, default: null },
 })
 
-const emit = defineEmits(['set-tag', 'reset', 'clear-selection'])
+const emit = defineEmits(['set-tag', 'set-quality', 'reset', 'clear-selection'])
 
 const query = ref('')
 
@@ -129,6 +135,14 @@ const zoneTip = (zone) =>
   zone.value === null
     ? 'Зону перекрывает строка выше — значение сюда не попадёт'
     : `Значение ${zone.value}`
+
+/**
+ * Качество тега — кнопками, как зоны: хорошее по умолчанию, сомнительное и плохое
+ * показывают метки символов (вид задаёт символ, точка — цвет по умолчанию).
+ */
+const qualityOf = (tag) => props.qualities.get(tag) || 'good'
+const QUALITY_OPTIONS = ['good', ...QUALITY_STATUSES]
+const qualityDot = (status) => (status === 'good' ? null : { background: QUALITY_COLORS[status] })
 </script>
 
 <template>
@@ -159,8 +173,8 @@ const zoneTip = (zone) =>
            меняло бы ширину на первом заданном значении и на сбросе. -->
       <span class="w-8 shrink-0">
         <Button
-          v-if="values.size"
-          v-tooltip.left="'Вернуть случайные значения всем тегам'"
+          v-if="values.size || qualities.size"
+          v-tooltip.left="'Вернуть всем тегам случайные значения и хорошее качество'"
           icon="pi pi-refresh"
           severity="secondary"
           text
@@ -269,6 +283,37 @@ const zoneTip = (zone) =>
           >
             <span class="h-2 w-2 shrink-0 rounded-sm" :style="{ background: z.color }" />
             {{ z.label }}
+          </button>
+        </div>
+
+        <!-- Качество тега: одно на тег, все его элементы согласованы, как со значением.
+             Только у тегов, чьё качество видно на схеме. -->
+        <div
+          v-if="t.quality"
+          class="mt-1.5 flex flex-wrap gap-1"
+          role="group"
+          :aria-label="`Качество ${t.tag}`"
+        >
+          <button
+            v-for="q in QUALITY_OPTIONS"
+            :key="q"
+            type="button"
+            :data-quality="q"
+            class="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] transition-colors"
+            :class="
+              qualityOf(t.tag) === q
+                ? 'border-primary-400 bg-primary-50 text-primary-700'
+                : 'border-surface-200 text-surface-600 hover:border-surface-400'
+            "
+            :aria-pressed="qualityOf(t.tag) === q"
+            @click="emit('set-quality', t.tag, q === 'good' ? null : q)"
+          >
+            <span
+              v-if="qualityDot(q)"
+              class="h-2 w-2 shrink-0 rounded-full"
+              :style="qualityDot(q)"
+            />
+            {{ QUALITY_LABELS[q].toLowerCase() }}
           </button>
         </div>
       </div>

@@ -12,7 +12,20 @@ import {
   resolveValueDecimals,
 } from '../constants/animation'
 import { innerKey, resolveSlotTemplate } from '../constants/ids'
+import {
+  CLASS_Q_MARK,
+  QUALITY_STATUSES,
+  buildQualityCssRules,
+  qualityClass,
+  qualityColorsOf,
+  qualityMarkOf,
+  qualityMarksSvg,
+  qualityTagsOf,
+  stencilQualityTags,
+  worseQuality,
+} from '../constants/quality'
 import { normalizeBoolSource } from '../utils/boolSource'
+import { SVG_NS, parseSvgRoot } from '../utils/xml'
 import { getCellTags } from '../utils/cellSearch'
 import { jointGraphAccess, resolveRangeSource } from '../utils/rangeSource'
 import {
@@ -54,6 +67,11 @@ const simulating = ref(false)
 const paused = ref(false)
 /** Значения тегов, заданные вручную: `tag → значение`. Остальные — случайные. */
 const simValues = ref(new Map())
+/**
+ * Качество тегов, заданное вручную: `tag → 'uncertain' | 'bad'`; нет записи — хорошее.
+ * Не случайное: мигающие метки на каждом тике мешали бы смотреть на схему.
+ */
+const simQualities = ref(new Map())
 /**
  * Прошедшие тики и позиция просмотра (`utils/tickHistory`): шаг назад применяет
  * сохранённый набор, шаг вперёд с конца — генерирует новый. Правка значения обрезает
@@ -108,8 +126,21 @@ export function useSimulation({ owner = false } = {}) {
     refreshCurrentTick(patched)
   }
 
+  /**
+   * Качество тега: `'uncertain' | 'bad'`, хорошее и пустое — снять запись. Значения тика
+   * не меняются, поэтому на паузе тик перерисовывается с теми же значениями.
+   */
+  function setTagQuality(tag, status) {
+    const next = new Map(simQualities.value)
+    if (QUALITY_STATUSES.includes(status)) next.set(tag, status)
+    else next.delete(tag)
+    simQualities.value = next
+    if (simulating.value && paused.value) refreshCurrentTick(currentTick(ticks.value))
+  }
+
   function clearTagValues() {
     simValues.value = new Map()
+    simQualities.value = new Map()
     if (!simulating.value) return
     ticks.value = truncateAfterCurrent(ticks.value)
     // Теги отпущены — на паузе показываем это сразу, новыми случайными значениями.
@@ -123,12 +154,15 @@ export function useSimulation({ owner = false } = {}) {
    * говорит, чем тег управляет. Приоритет state → bool → value: тег в нескольких
    * ролях показываем более конкретной. Источники (`states`/`rangeSource`) при этом
    * НАКАПЛИВАЮТСЯ со всех мест привязки — по ним подбирается случайное значение.
+   * `quality` — качество тега что-то меняет на схеме (собственный тег элемента с меткой
+   * или «всеми положениями»); у тега одних зависимостей переключать его незачем.
    */
   const formTags = computed(() => {
     canvas.graphVersion.value // пересобрать после правок схемы
     const graph = canvas.graphRef.value
     const access = jointGraphAccess(graph)
     const byTag = new Map()
+    const withQuality = new Set()
     const RANK = { state: 3, bool: 2, value: 1 }
     const put = (tag, kind, extra = {}) => {
       if (!tag) return
@@ -150,10 +184,14 @@ export function useSimulation({ owner = false } = {}) {
       for (const group of normalizeBoolSource(tms.boolSource).groups) {
         for (const tag of group) put(tag, 'bool')
       }
+      const own = cell.isLink()
+        ? qualityTagsOf(null, vs?.tag)
+        : stencilQualityTags(tms, stencil, vs?.tag)
+      for (const tag of own) withQuality.add(tag)
     }
     const typeOf = (tag) => project.tags.find((t) => t.name === tag)?.type || ''
     return [...byTag.values()]
-      .map((entry) => ({ ...entry, type: typeOf(entry.tag) }))
+      .map((entry) => ({ ...entry, type: typeOf(entry.tag), quality: withQuality.has(entry.tag) }))
       .sort((a, b) => a.tag.localeCompare(b.tag, 'ru'))
   })
 
@@ -223,8 +261,32 @@ export function useSimulation({ owner = false } = {}) {
       scope: '.tms-simulating ',
       strokeExtra,
     }).join('\n')
-    style.textContent = `.tms-simulating .${CLASS_HIDDEN} { display: none !important; }\n${rangeOffCss}\n${stateColorCss}`
+    // Качество: тот же генератор, что у exporter; линия провода в живом DOM — линия
+    // JointJS. «Все положения» симуляция показывает сама — не прячет группы (applyStencilState).
+    const qualityCss = buildQualityCssRules({
+      scope: '.tms-simulating ',
+      wireLine: (cls) => [`.${cls} [joint-selector="line"]`],
+    }).join('\n')
+    style.textContent = `.tms-simulating .${CLASS_HIDDEN} { display: none !important; }\n${rangeOffCss}\n${stateColorCss}\n${qualityCss}`
     document.head.appendChild(style)
+  }
+
+  /**
+   * Метки качества символа в живом DOM — та же разметка, что в выгрузке, в координатах
+   * рамки ячейки, поверх рисунка.
+   */
+  function addQualityMarks(root, cell, stencil) {
+    const { width, height } = cell.size()
+    const markup = qualityMarksSvg({
+      width,
+      height,
+      angle: cell.angle(),
+      kind: qualityMarkOf(stencil),
+      colors: qualityColorsOf(stencil),
+    })
+    const parsed = markup ? parseSvgRoot(`<svg xmlns="${SVG_NS}">${markup}</svg>`) : null
+    for (const node of [...(parsed?.children || [])])
+      root.appendChild(document.importNode(node, true))
   }
 
   /** Снимает sim-классы элемента — range-класс с outer-g, animation-hidden/off с descendants. */
@@ -243,6 +305,9 @@ export function useSimulation({ owner = false } = {}) {
       el.classList.remove(CLASS_HIDDEN)
       el.classList.remove(CLASS_OFF)
     }
+    // Качество: класс статуса на корне и метки, которые симуляция добавила в него.
+    for (const status of QUALITY_STATUSES) root.classList.remove(qualityClass(status))
+    for (const mark of root.querySelectorAll(`:scope > .${CLASS_Q_MARK}`)) mark.remove()
   }
 
   function clearSimClasses() {
@@ -303,15 +368,32 @@ export function useSimulation({ owner = false } = {}) {
       }
 
       const stencil = cell.isLink() ? null : getStencilById(tms.stencilId)
-      if (stencil) applyStencilState(view.el, cell, tms, stencil, valueOf, boolKey)
+      // Качество — по собственным тегам, как в выгрузке: худший статус из заданных.
+      const qualityTags = cell.isLink()
+        ? qualityTagsOf(null, vs?.tag)
+        : stencilQualityTags(tms, stencil, vs?.tag)
+      const quality = qualityTags.reduce(
+        (worst, tag) => worseQuality(worst, simQualities.value.get(tag) || null),
+        null
+      )
+      if (quality) {
+        view.el.classList.add(qualityClass(quality))
+        if (stencil) addQualityMarks(view.el, cell, stencil)
+      }
+      // При плохом качестве символ с флагом показывает все положения.
+      const showAll = quality === 'bad' && !!stencil?.quality
+      if (stencil) applyStencilState(view.el, cell, tms, stencil, valueOf, boolKey, showAll)
     }
 
     if (colors.join('|') !== simCssKey) injectSimulationCss(colors)
     return tickValues
   }
 
-  /** Анимации символа на тик: биндинги шаблона, цвет и группы состояний, подписи. */
-  function applyStencilState(root, cell, tms, stencil, valueOf, boolKey) {
+  /**
+   * Анимации символа на тик: биндинги шаблона, цвет и группы состояний, подписи.
+   * `showAll` — группы положений не прячутся (плохое качество у символа с флагом).
+   */
+  function applyStencilState(root, cell, tms, stencil, valueOf, boolKey, showAll = false) {
     const byId = (suffix) => root.querySelector(`[id="${innerKey(stencil.id, cell.id, suffix)}"]`)
     const states = Array.isArray(stencil.states) && stencil.states.length ? stencil.states : null
     const slotKey = stateSlotKey(stencil)
@@ -335,7 +417,7 @@ export function useSimulation({ owner = false } = {}) {
         const cases = binding.when?.cases
         if (!tag || !cases || typeof cases !== 'object') continue
         const cls = cases[boolKey(tag)]?.apply?.addClass
-        if (cls) el.classList.add(cls)
+        if (cls && !(showAll && cls === CLASS_HIDDEN)) el.classList.add(cls)
       }
     }
 
@@ -352,7 +434,7 @@ export function useSimulation({ owner = false } = {}) {
     // состояние (см. stateGroupsOf).
     const activeKey = stateKeyFor(states, valueOf(stateTag))
     for (const { suffix, keys } of stateGroupsOf(stencil)) {
-      if (!keys.includes(activeKey)) byId(suffix)?.classList.add(CLASS_HIDDEN)
+      if (!showAll && !keys.includes(activeKey)) byId(suffix)?.classList.add(CLASS_HIDDEN)
     }
     if (activeKey && stencil.stateColors?.[activeKey]) {
       root.classList.add(stateColorClass(stencil.id, activeKey))
@@ -454,8 +536,8 @@ export function useSimulation({ owner = false } = {}) {
     })
   }
 
-  // simValues + set/clear + formTags — API панели значений: она задаёт, чем кормить
-  // превью, и показывает теги текущей формы; paused + шаги — управление прогоном
+  // simValues/simQualities + set/clear + formTags — API панели значений: она задаёт, чем
+  // кормить превью, и показывает теги текущей формы; paused + шаги — управление прогоном
   // (кнопки тулбара видны, только пока превью идёт).
   return {
     simulating,
@@ -468,6 +550,8 @@ export function useSimulation({ owner = false } = {}) {
     canStepBack,
     simValues,
     setTagValue,
+    simQualities,
+    setTagQuality,
     clearTagValues,
     formTags,
     selectedTags,

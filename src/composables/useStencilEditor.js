@@ -32,6 +32,7 @@ import {
 } from '../utils/stencilSvg'
 import { normalizeStateColor } from '../constants/animation'
 import { normalizeDomains } from '../constants/domains'
+import { QUALITY_MARKS, normalizeQualityColors } from '../constants/quality'
 
 export const SHAPE_GRID = 1
 export const PORT_GRID = 5
@@ -76,7 +77,14 @@ export function createStencilEditor() {
     height: 40,
     noRotate: false,
     noFlip: false,
+    // При плохом качестве сигнала показывать все положения (выключатели): данные не
+    // подтверждают конкретное.
     quality: false,
+    // Метка качества символа: '' — по умолчанию (подложка у карточки значения, иначе
+    // значок), 'badge' | 'plate' | 'none' — своя. constants/quality.
+    qualityMark: '',
+    // Свои цвета меток качества поверх умолчаний: { uncertain?, bad? } или null.
+    qualityColors: null,
     stateful: false,
     stateMode: 'boolean', // 'boolean' | 'value'
     stateSlot: boolSlot(),
@@ -516,8 +524,8 @@ export function createStencilEditor() {
     if (mode === 'off') {
       if (wasOff) return
       meta.stateful = false
-      // Без анимации quality-биндингу не за что цепляться, а превью нечего показывать:
-      // сброс идёт ДО снимка, чтобы undo вернул целостное состояние.
+      // Без анимации состояния «все положения» показывать нечего: сброс идёт ДО снимка,
+      // чтобы undo вернул целостное состояние.
       meta.quality = false
       previewState.value = 'all'
       commit()
@@ -759,6 +767,8 @@ export function createStencilEditor() {
     meta.noRotate = !!def.noRotate
     meta.noFlip = !!def.noFlip
     meta.quality = !!def.quality
+    meta.qualityMark = QUALITY_MARKS.includes(def.qualityMark) ? def.qualityMark : ''
+    meta.qualityColors = normalizeQualityColors(def.qualityColors)
     // Режим опознаётся по слоту-драйверу (`stateSlotOf` — не-`Text` и не `range`);
     // `states` — второй признак value-режима. Ключ слота сохраняется как есть:
     // переименование сломает привязку у расставленных экземпляров.
@@ -813,6 +823,8 @@ export function createStencilEditor() {
     meta.noRotate = false
     meta.noFlip = false
     meta.quality = false
+    meta.qualityMark = ''
+    meta.qualityColors = null
     meta.stateful = false
     meta.stateMode = 'boolean'
     meta.stateSlot = boolSlot()

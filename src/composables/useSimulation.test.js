@@ -47,6 +47,8 @@ function setup() {
       category: 'Тест',
       width: 20,
       height: 20,
+      // При плохом качестве — все положения (как у выключателей).
+      quality: true,
       slots: [{ key: 'onoff', type: 'Boolean' }],
       animationTemplate: [
         {
@@ -181,5 +183,38 @@ describe('useSimulation: такт', () => {
     sim.toggleSimulation()
     expect(byId('v1', VALUE_ID, '.on').classList.contains(CLASS_HIDDEN)).toBe(true)
     expect(byId('v1', VALUE_ID, '.off').classList.contains(CLASS_HIDDEN)).toBe(true)
+  })
+
+  // Качество — как в выгрузке: класс статуса и метки по СВОИМ тегам элемента, у символа
+  // с флагом при плохом — все положения. На паузе правка видна сразу.
+  it('качество тега: класс статуса, метки, все положения; зависимость не в счёт', () => {
+    const { els, byId } = setup()
+    const sim = useSimulation()
+    sim.setTagValue('B.ONOFF', 0)
+    sim.toggleSimulation()
+    sim.togglePause()
+    sim.setTagQuality('B.ONOFF', 'bad')
+    sim.setTagQuality('T.U', 'uncertain')
+
+    const b1 = els.get('b1')
+    expect(b1.classList.contains('animation-q-bad')).toBe(true)
+    expect(b1.querySelectorAll(':scope > .tms-q-mark')).toHaveLength(2)
+    // false прятал бы положение «вкл» — при плохом качестве видны все.
+    expect(byId('b1', BOOL_ID, '.true').classList.contains(CLASS_HIDDEN)).toBe(false)
+    // Провод: свой тег цвета сомнительный; плохой тег зависимости его не трогает.
+    const w1 = els.get('w1')
+    expect(w1.classList.contains('animation-q-uncertain')).toBe(true)
+    expect(w1.classList.contains('animation-q-bad')).toBe(false)
+    expect(document.getElementById('tms-sim-css').textContent).toContain(
+      '.tms-simulating .animation-q-bad [joint-selector="line"] { stroke-dasharray: 6 4; }'
+    )
+
+    sim.setTagQuality('B.ONOFF', null)
+    expect(b1.classList.contains('animation-q-bad')).toBe(false)
+    expect(b1.querySelectorAll('.tms-q-mark')).toHaveLength(0)
+    expect(byId('b1', BOOL_ID, '.true').classList.contains(CLASS_HIDDEN)).toBe(true)
+
+    sim.stopSimulation()
+    expect(w1.classList.contains('animation-q-uncertain')).toBe(false)
   })
 })

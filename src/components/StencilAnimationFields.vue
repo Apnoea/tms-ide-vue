@@ -1,7 +1,8 @@
 <script setup>
 /**
  * «Анимации» в свойствах символа: два сворачиваемых блока состояния (открыт максимум
- * один; оба закрытых = анимации нет), зоны диапазонов и галка качества сигнала.
+ * один; оба закрытых = анимации нет), зоны диапазонов и качество сигнала (своя метка и
+ * цвета символа, «все положения» при плохом качестве).
  *
  * Оформлены карточками как в инспекторе холста (StateBlock/RangeBlock): одна настройка
  * с двух сторон — здесь поведение символа, там привязка тега у экземпляра.
@@ -20,6 +21,7 @@ import RangeRows from './RangeRows.vue'
 import AnimationCard from './AnimationCard.vue'
 import { useStencilEditor, STATE_PRESETS } from '../composables/useStencilEditor'
 import { normalizeStateColor } from '../constants/animation'
+import { QUALITY_COLORS, QUALITY_LABELS, QUALITY_STATUSES } from '../constants/quality'
 import { isFillableShape } from '../utils/shapeSvg'
 
 const {
@@ -42,6 +44,42 @@ const {
 // Режим и состав состояний заперты у символа набора (по их ключам патч проекта
 // ложится на новую версию) и у программного — там анимацию задаёт код.
 const stateSetLocked = computed(() => meta.locked || !!presetInfo.value)
+
+// ─── Качество сигнала (constants/quality) ───
+// «Авто» в данных — пустое поле; в списке у него своё значение: пустую строку Select
+// считает «ничего не выбрано» и показал бы пустое поле.
+const QUALITY_MARK_AUTO = 'auto'
+const QUALITY_MARK_OPTIONS = [
+  { value: QUALITY_MARK_AUTO, label: 'Авто' },
+  { value: 'badge', label: 'Значок в углу' },
+  { value: 'plate', label: 'Подложка' },
+  { value: 'none', label: 'Без метки' },
+]
+
+function setQualityMark(value) {
+  const next = value === QUALITY_MARK_AUTO ? '' : value || ''
+  if ((meta.qualityMark || '') === next) return
+  meta.qualityMark = next
+  commit()
+}
+
+/** Цвет метки статуса: свой у символа или по умолчанию. */
+const qualityColor = (status) => meta.qualityColors?.[status] || QUALITY_COLORS[status]
+
+/**
+ * Цвет правится живьём, шаг истории — по `change` поля (жест закончен). Цвет, равный
+ * умолчанию, не храним: символ остаётся «без своих цветов».
+ */
+function setQualityColor(status, color) {
+  const next = { ...meta.qualityColors, [status]: color }
+  if (!color || color === QUALITY_COLORS[status]) delete next[status]
+  meta.qualityColors = Object.keys(next).length ? next : null
+}
+
+function resetQualityColor(status) {
+  setQualityColor(status, null)
+  commit()
+}
 
 /**
  * Превью состояния: стол показывает только фигуры выбранного (эмуляция
@@ -327,24 +365,81 @@ function clearStateColor(key, which) {
       />
     </AnimationCard>
 
-    <!-- Quality — свойство символа, а не отдельной анимации: серость и «показать
-         все положения» при bad-качестве драйвящего тега работают в любом режиме,
-         поэтому галка стоит ПОСЛЕ всех блоков. Без анимации состояния цепляться
-         не за что (нужен её тег). -->
-    <label
-      v-if="meta.stateful"
-      class="flex items-center gap-2 pt-1"
-      :class="meta.locked ? '' : 'cursor-pointer'"
+    <!-- Качество сигнала — свойство символа, а не отдельной анимации, поэтому после
+         всех блоков: метка, её цвета (без своих — по умолчанию) и «все положения» при
+         плохом качестве (только с анимацией состояния: без неё положений нет). -->
+    <AnimationCard
+      icon="pi pi-wave-pulse text-rose-500"
+      title="Качество сигнала"
+      hint="сомнительное и плохое"
     >
-      <Checkbox
-        v-model="meta.quality"
-        :disabled="meta.locked"
-        binary
-        input-id="se-quality"
-        @update:model-value="commit"
-      />
-      <span class="text-surface-700">Учитывать качество сигнала (Quality)</span>
-    </label>
+      <div class="space-y-2">
+        <div class="flex items-center gap-2">
+          <span
+            v-tooltip.top="'Авто: у карточки значения — подложка, у прочих символов — значок'"
+            class="w-16 shrink-0 text-surface-700"
+          >
+            Метка
+          </span>
+          <Select
+            :model-value="meta.qualityMark || QUALITY_MARK_AUTO"
+            :options="QUALITY_MARK_OPTIONS"
+            option-label="label"
+            option-value="value"
+            size="small"
+            class="min-w-0 flex-1"
+            :disabled="meta.locked"
+            @update:model-value="setQualityMark"
+          />
+        </div>
+        <!-- Цвета метки — пока она есть; крестик возвращает цвет по умолчанию. -->
+        <div
+          v-if="meta.qualityMark !== 'none'"
+          class="flex flex-wrap items-center gap-x-4 gap-y-2"
+          :class="{ 'pointer-events-none opacity-60': meta.locked }"
+        >
+          <span v-for="status in QUALITY_STATUSES" :key="status" class="flex items-center gap-2">
+            <ColorField
+              :model-value="qualityColor(status)"
+              @update:model-value="(v) => setQualityColor(status, v)"
+              @change="commit"
+            >
+              <template #badge>
+                <button
+                  v-if="meta.qualityColors?.[status]"
+                  v-tooltip.top="'Вернуть цвет по умолчанию'"
+                  type="button"
+                  class="tms-reset-badge"
+                  @click.stop="resetQualityColor(status)"
+                >
+                  <i class="pi pi-times" />
+                </button>
+              </template>
+            </ColorField>
+            <span class="text-surface-700">{{ QUALITY_LABELS[status] }}</span>
+          </span>
+        </div>
+        <label
+          v-if="meta.stateful"
+          class="flex items-center gap-2"
+          :class="meta.locked ? '' : 'cursor-pointer'"
+        >
+          <Checkbox
+            v-model="meta.quality"
+            :disabled="meta.locked"
+            binary
+            input-id="se-quality"
+            @update:model-value="commit"
+          />
+          <span
+            v-tooltip.top="'Данные не подтверждают положение — показываем все сразу'"
+            class="text-surface-700"
+          >
+            При плохом качестве показывать все положения
+          </span>
+        </label>
+      </div>
+    </AnimationCard>
   </div>
 </template>
 

@@ -14,7 +14,6 @@ import {
 import { isBackgroundZ } from '../utils/zOrder'
 import { jointGraphAccess, resolveRangeSource } from '../utils/rangeSource'
 import {
-  CLASS_OFF,
   CLASS_HIDDEN,
   cssColor,
   rangeRowColor,
@@ -23,8 +22,17 @@ import {
   buildStateColorCssRules,
 } from '../constants/animation'
 import {
+  buildQualityCssRules,
+  qualityBinding,
+  qualityColorsOf,
+  qualityMarkOf,
+  qualityMarksSvg,
+  qualityMultiBindings,
+  qualityTagsOf,
+  stencilQualityTags,
+} from '../constants/quality'
+import {
   outerKey,
-  innerPrefix,
   wireKey,
   ATTR_BACKGROUND,
   ATTR_META,
@@ -271,6 +279,10 @@ function stencilCellExport(ctx, cell, tms, stencil) {
     Object.assign(ctx.animations, inst.animations)
   }
 
+  const rangeEffective = resolveRangeSource(ctx.access.of(cell), ctx.access, getStencilById)
+  // Качество — по собственным тегам символа (constants/quality).
+  const qualityTags = stencilQualityTags(tms, stencil, rangeEffective?.tag)
+
   return {
     cellId: cell.id, // полный JointJS-UUID — для data-tms-meta + связей в проводах
     x: pos.x,
@@ -298,10 +310,14 @@ function stencilCellExport(ctx, cell, tms, stencil) {
     // с тегом слота, наследование у провода) — в `rangeEffective`, для карточек. Запиши
     // его в мету — при загрузке он стал бы своим и перестал следовать за источником.
     rangeSource: tms.rangeSource || null,
-    rangeEffective: resolveRangeSource(ctx.access.of(cell), ctx.access, getStencilById),
+    rangeEffective,
     boolSource: tms.boolSource || null,
     // navigation — имя view, на которую рантайм переходит по клику.
     navigation: tms.navigation || null,
+    // Качество сигнала: свои теги символа и метки статусов — вид задаёт символ.
+    qualityTags,
+    qualityMark: qualityTags.length ? qualityMarkOf(stencil) : 'none',
+    qualityColors: qualityColorsOf(stencil),
     // Цвет тела шины (у подписи-разметки свой, в tms.shape).
     color: tms.color,
     // locked — «замок» ячейки: read-only на холсте, переживает экспорт/импорт.
@@ -346,6 +362,7 @@ function collectLinks(ctx) {
 
     const linkTms = link.get('tms') || {}
     const vertices = link.vertices?.() || []
+    const rangeEffective = resolveRangeSource(ctx.access.of(link), ctx.access, getStencilById)
     out.push({
       id: wireId,
       linkId: link.id, // JointJS-id для round-trip восстановления редактором
@@ -353,8 +370,10 @@ function collectLinks(ctx) {
       // Своя настройка провода — legacy, в мету как есть; красит его действующий
       // источник — унаследованный по цепи (см. utils/rangeSource).
       rangeSource: linkTms.rangeSource || null,
-      rangeEffective: resolveRangeSource(ctx.access.of(link), ctx.access, getStencilById),
+      rangeEffective,
       boolSource: linkTms.boolSource || null,
+      // Качество — по тегу, что задаёт цвет провода: недостоверен он — недостоверен цвет.
+      qualityTags: qualityTagsOf(null, rangeEffective?.tag),
       // Толщина и цвет линии: дефолты (2 / #000) в meta не пишутся.
       strokeWidth: linkTms.strokeWidth || null,
       strokeColor: linkTms.strokeColor || null,
@@ -492,7 +511,8 @@ function buildCards(ctx, cellExports, linkExports) {
   }
   for (const l of linkExports) attachDetailTags(animations, l.id, getCellTagsFromTms(cardView(l)))
 
-  for (const c of cellExports) addQualityBindings(animations, c)
+  for (const c of cellExports) addQualityBindings(animations, outerKey(c.stencilId, c.animId), c)
+  for (const l of linkExports) addQualityBindings(animations, l.id, l)
 }
 
 /** Карточка outer-обёртки: есть — та же, нет — пустая shape-карточка. */
@@ -504,7 +524,7 @@ function outerCard(animations, key) {
 /**
  * Диапазоны и булевы источники. Карточка на outer-id ячейки (+ merge во внутренние
  * shape-карточки символа) либо на wire-id линка. needsMulti-цели получают одну `multi`
- * (диапазоны + булево + quality слоями; у линка нет stencilId — quality пропускается),
+ * (диапазоны, цвет состояния и булево слоями; качество докладывает addQualityBindings),
  * остальные — shape.
  */
 function addSourceCards({ animations }, targets) {
@@ -561,41 +581,19 @@ function attachDetailTags(animations, key, tags) {
 }
 
 /**
- * Quality (OPC DA): non-good → animation-off. Шкала: 192-255 good, 64-191 uncertain,
- * 0-63 bad. Символы с `quality: true` в stencil.json получают range-кейс [0, 191] →
- * addClass `animation-off`; сравнение в рантайме inclusive, поэтому max=191 — последнее
- * non-good значение.
- *
- * Биндинги только на OUTER-карточку: оттуда каскад `.animation-off *:not(text)`
- * затемняет весь символ, а на inner-карточках серым стал бы один видимый рычаг.
- * Outer создаём, если её ещё нет; text/value-карточки не трогаем — у них своя
- * quality-семантика в рантайме.
+ * Качество сигнала (constants/quality): на карточку внешней обёртки — по привязке на
+ * собственный тег элемента, код качества → класс статуса (`animation-q-uncertain` /
+ * `-bad`). На обёртке класс достаёт и метку статуса, и провод с наконечниками. Карточку
+ * создаём, если её нет; у multi-обёртки — свой вид привязок (её обработчик рантайма
+ * читает только `multiCondition`).
  */
-function addQualityBindings(animations, c) {
-  if (needsMulti(c) || !getStencilById(c.stencilId)?.quality) return
-  // Уникальные теги из inner-карточек (slot.onoff) + outer (диапазоны, булево). Без
-  // тегов quality-биндинги бессмысленны — пропускаем.
-  const prefix = innerPrefix(c.stencilId, c.animId)
-  const key = outerKey(c.stencilId, c.animId)
-  const seen = new Set()
-  for (const [k, card] of Object.entries(animations)) {
-    if (k !== key && !k.startsWith(prefix)) continue
-    if (card?.animation !== 'shape') continue
-    for (const b of card.bindings || []) {
-      if (b.tag) seen.add(b.tag)
-    }
-  }
-  if (!seen.size) return
-  const outer = outerCard(animations, key)
-  for (const tag of seen) {
-    outer.bindings.push({
-      tag,
-      when: {
-        source: 'quality',
-        type: 'range',
-        cases: [{ min: 0, max: 191, apply: { addClass: CLASS_OFF } }],
-      },
-    })
+function addQualityBindings(animations, key, src) {
+  if (!src.qualityTags?.length) return
+  const card = outerCard(animations, key)
+  const multi = card.animation === 'multi'
+  for (const tag of src.qualityTags) {
+    if (multi) card.bindings.push(...qualityMultiBindings(tag))
+    else card.bindings.push(qualityBinding(tag))
   }
 }
 
@@ -656,7 +654,10 @@ function renderLink(l) {
   // symbol-safe; escapeAttr держит инвариант на любой вход.
   const color = escapeAttr(l.strokeColor || '#000')
   const width = l.strokeWidth ?? 2
-  const lineAttrs = `d="${escapeAttr(l.d)}" stroke="${color}" stroke-width="${width}" fill="none" ${ATTR_META}="${metaAttr}"`
+  // Линия провода с качеством помечена классом: пунктир статуса ложится на неё, а не на
+  // наконечники и не на линию щелчка, которую рантайм ставит перед ней.
+  const lineClass = l.qualityTags?.length ? ' class="tms-wire-line"' : ''
+  const lineAttrs = `d="${escapeAttr(l.d)}"${lineClass} stroke="${color}" stroke-width="${width}" fill="none" ${ATTR_META}="${metaAttr}"`
   const arrows = [
     endMarkSvg(l.arrowStart, l.ends?.start, l.source, width, color),
     endMarkSvg(l.arrowEnd, l.ends?.end, l.target, width, color),
@@ -708,6 +709,16 @@ function renderCell(c, serializer) {
     flipV: c.flipV,
   })
   if (ct) inner = `<g transform="${ct}">${inner}</g>`
+  // Метки качества — в координатах рамки, вне группы отражения и масштаба: значок не
+  // зеркалится и не растёт с символом. Обе — поверх рисунка (у подложки свой режим
+  // наложения, см. constants/quality).
+  inner += qualityMarksSvg({
+    width: c.width,
+    height: c.height,
+    angle: c.angle,
+    kind: c.qualityMark,
+    colors: c.qualityColors,
+  })
   const meta = { id: c.cellId, stencilId: c.stencilId, width: c.width, height: c.height }
   // tms-поля — по единому дескриптору (см. CELL_META_FIELDS), чтобы запись и чтение
   // (projectLoader) не разъезжались. angle — отдельно (в JointJS-поле).
@@ -730,9 +741,10 @@ function renderCell(c, serializer) {
  * Descendant-селектор `* { stroke }` нужен из-за presentation-атрибутов внутри ячеек;
  * `animation-off` объявлен ПОСЛЕ диапазонов и перебивает их по каскаду. Правила
  * диапазонов — по цветам, реально выбранным в этой форме, со всех источников (ячейки и
- * провода); цвета состояния и качество — по символам этой формы, а не всей палитры:
- * с наборами палитра — десятки символов, и их правила раздували `<style>` каждой формы
- * (в рантайме он к тому же действует на всю страницу).
+ * провода); цвета состояния и «все положения» при плохом качестве — по символам этой
+ * формы, а не всей палитры: с наборами палитра — десятки символов, и их правила
+ * раздували `<style>` каждой формы (в рантайме он к тому же действует на всю страницу).
+ * Правила качества — только если на форме есть элементы с ним.
  */
 function inlineStyles(cellExports, linkExports) {
   const indent = (rules) => rules.map((r) => `    ${r}`).join('\n')
@@ -748,24 +760,23 @@ function inlineStyles(cellExports, linkExports) {
     .filter(Boolean)
   // State-color: перекрас символа по состоянию. Тот же генератор, что в симуляции.
   const stateColorCss = indent(buildStateColorCssRules(formStencils))
+  // Качество: метки, «все положения» у символов с флагом, пунктир проводов. id символа
+  // уходит в селектор без эскейпа сознательно: в CSS escapeAttr не помог бы, безопасность
+  // держит маска реестра (constants/ids STENCIL_ID_RE).
+  const withQuality = [...cellExports, ...linkExports].some((s) => s.qualityTags?.length)
+  const qualityCss = withQuality
+    ? indent(
+        buildQualityCssRules({
+          positionStencils: formStencils.filter((s) => s.quality).map((s) => s.id),
+        })
+      )
+    : ''
   return `  <style>
     <![CDATA[
     .${CLASS_HIDDEN} { display: none; }
 ${rangeCss}
 ${stateColorCss}
-    /* Quality-stencils: при bad-качестве (animation-off на outer) показываем
-       обе позиции рычага одновременно — отменяем animation-hidden у потомков.
-       Конвенция «данные ненадёжны → не врём про конкретное состояние».
-       id подставляется в селектор внутри CDATA без эскейпа сознательно: в
-       CSS-контексте escapeAttr не помог бы, безопасность держит маска реестра
-       (constants/ids STENCIL_ID_RE). */
-${formStencils
-  .filter((s) => s.quality)
-  .map(
-    (s) =>
-      `    [${ATTR_STENCIL}="${s.id}"].${CLASS_OFF} .${CLASS_HIDDEN} { display: initial !important; }`
-  )
-  .join('\n')}
+${qualityCss}
     ]]>
   </style>`
 }

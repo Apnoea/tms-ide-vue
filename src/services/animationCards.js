@@ -5,7 +5,7 @@
 import { getStencilById, stateSlotOf } from '../stencils/registry'
 import { CLASS_OFF, rangeColorClass, rangeRowColor, stateColorClass } from '../constants/animation'
 import { innerPrefix } from '../constants/ids'
-import { normalizeBoolSource, boolSourceTags } from '../utils/boolSource'
+import { normalizeBoolSource } from '../utils/boolSource'
 import { withOpenTop } from '../utils/rangeRows'
 
 /**
@@ -80,7 +80,8 @@ function openCondition(id, tag) {
 }
 
 /** multi-биндинг с ОДНИМ условием (expression='c'): тег под source/when →
- *  apply addClass. Для слоёв range / onoff / quality в multi-карточке. */
+ *  apply addClass. Для слоёв range / цвета состояния в multi-карточке (качество —
+ *  constants/quality `qualityMultiBindings`). */
 function singleMultiBinding(tag, source, when, addClass) {
   return {
     multiCondition: {
@@ -93,12 +94,12 @@ function singleMultiBinding(tag, source, when, addClass) {
 
 /**
  * Outer-карточка типа `multi` — рантайм-тип с булевым `expression` по нескольким
- * тегам: единственный способ выразить ИЛИ-агрегацию групп boolSource. Несёт все
- * outer-эффекты слоями (цвет по диапазонам, группы boolSource, quality) и кладётся на
- * outer-id — на потомков классы каскадят через CSS. Строится напрямую из tms.
+ * тегам: единственный способ выразить ИЛИ-агрегацию групп boolSource. Несёт
+ * outer-эффекты слоями (цвет по диапазонам и состоянию, группы boolSource; качество
+ * докладывает exporter) и кладётся на outer-id — на потомков классы каскадят через CSS.
+ * Строится напрямую из tms.
  */
 export function buildMultiCard(c) {
-  const stencil = getStencilById(c.stencilId)
   const bindings = []
 
   // Источник значения — слой на строку: у multi-биндинга одно `apply`, а классов
@@ -143,21 +144,6 @@ export function buildMultiCard(c) {
         apply: { addClass: CLASS_OFF },
       },
     })
-  }
-
-  if (stencil?.quality) {
-    const stateTag = c.slots?.[stateSlotOf(stencil.slots)?.key]
-    const qTags = [...new Set([vs?.tag, stateTag, ...boolSourceTags(c.boolSource)].filter(Boolean))]
-    for (const tag of qTags) {
-      bindings.push(
-        singleMultiBinding(
-          tag,
-          'quality',
-          { type: 'range', cases: [{ min: 0, max: 191 }] },
-          CLASS_OFF
-        )
-      )
-    }
   }
 
   return { animation: 'multi', bindings }

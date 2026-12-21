@@ -73,6 +73,8 @@ export function validateStencilJson(path, json, svgText) {
     'stateColors',
     'ranges',
     'quality',
+    'qualityMark',
+    'qualityColors',
     'static',
     'noRotate',
     'noFlip',

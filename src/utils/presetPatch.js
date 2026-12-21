@@ -10,6 +10,8 @@
 //   stateColors  { <key>: цвет | null }          null — у набора цвет есть, проект снял
 //   ranges       [{ min?, max?, color }]         списком целиком; [] — проект снял зоны
 //   quality / noRotate / noFlip                  галки символа
+//   qualityMark  'badge'|'plate'|'none'|''       метка качества; '' — проект вернул умолчание
+//   qualityColors { uncertain?, bad? } | null    свои цвета качества; null — проект снял
 //   category / domains                           раскладка палитры
 //   drawing      true                            видимость фигур своя; при обновлении
 //                                                набора не переносится (рисунок новый)
@@ -18,11 +20,15 @@
 // ключи набора; пропавший в новой версии ключ отбрасывается с отчётом.
 import { normalizeDomains } from '../constants/domains'
 import { cssColor, normalizeStateColor, STATE_KEY_RE } from '../constants/animation'
+import { QUALITY_MARKS, normalizeQualityColors } from '../constants/quality'
 import { RANGE_SLOT } from '../constants/ids'
 import { cleanRangeRows } from './rangeRows'
 import { hideCases, hideOnCodes, shapeStateKeys } from './stencilSvg'
 
 const FLAGS = ['quality', 'noRotate', 'noFlip']
+
+/** Метка качества символа: своя или '' (по умолчанию). */
+const qualityMarkOf = (json) => (QUALITY_MARKS.includes(json?.qualityMark) ? json.qualityMark : '')
 
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const clone = (v) => JSON.parse(JSON.stringify(v))
@@ -88,6 +94,12 @@ export function diffPresetPatch(base, edited, { drawing = false } = {}) {
   if (!sameJson(cleanRangeRows(base.ranges), ranges)) patch.ranges = ranges
 
   for (const f of FLAGS) if (!!base[f] !== !!edited[f]) patch[f] = !!edited[f]
+
+  if (qualityMarkOf(base) !== qualityMarkOf(edited)) patch.qualityMark = qualityMarkOf(edited)
+  const qualityColors = normalizeQualityColors(edited.qualityColors)
+  if (!sameJson(normalizeQualityColors(base.qualityColors), qualityColors)) {
+    patch.qualityColors = qualityColors
+  }
 
   if ((edited.category || '') !== (base.category || '')) patch.category = edited.category || ''
   const domains = normalizeDomains(edited.domains)
@@ -166,6 +178,14 @@ export function applyPresetPatch(base, patch) {
     if (patch[f] === undefined) continue
     if (patch[f]) json[f] = true
     else delete json[f]
+  }
+  if (patch.qualityMark !== undefined) {
+    if (patch.qualityMark) json.qualityMark = patch.qualityMark
+    else delete json.qualityMark
+  }
+  if (patch.qualityColors !== undefined) {
+    if (patch.qualityColors) json.qualityColors = { ...patch.qualityColors }
+    else delete json.qualityColors
   }
   if (patch.category !== undefined) json.category = patch.category
   if (patch.domains !== undefined) {
@@ -311,6 +331,15 @@ export function normalizePresetPatch(raw) {
 
   if (Array.isArray(raw.ranges)) out.ranges = cleanRangeRows(raw.ranges)
   for (const f of FLAGS) if (typeof raw[f] === 'boolean') out[f] = raw[f]
+  if (raw.qualityMark === '' || QUALITY_MARKS.includes(raw.qualityMark)) {
+    out.qualityMark = raw.qualityMark
+  }
+  // Как у цветов состояний: null — «проект снял», невалидное — пропуск, а не снятие.
+  if (raw.qualityColors === null) out.qualityColors = null
+  else {
+    const qualityColors = normalizeQualityColors(raw.qualityColors)
+    if (qualityColors) out.qualityColors = qualityColors
+  }
   const category = typeof raw.category === 'string' ? oneLine(raw.category, 60) : ''
   if (category) out.category = category
   if (Array.isArray(raw.domains)) out.domains = normalizeDomains(raw.domains)

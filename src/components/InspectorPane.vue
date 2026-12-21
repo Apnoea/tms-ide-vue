@@ -18,8 +18,16 @@ import SimulationPanel from './SimulationPanel.vue'
 const ui = useUiStore()
 const canvas = useCanvas()
 const selectionLeaf = useSelectionHeading()
-const { simulating, formTags, simValues, setTagValue, clearTagValues, selectedTags } =
-  useSimulation()
+const {
+  simulating,
+  formTags,
+  simValues,
+  setTagValue,
+  simQualities,
+  setTagQuality,
+  clearTagValues,
+  selectedTags,
+} = useSimulation()
 
 // Уход синхронный: без хука Vue держит уходящую панель на время анимации, и две панели
 // на миг встают в колонку вместе.
@@ -34,9 +42,11 @@ function leaveNow(_el, done) {
       v-if="simulating && !ui.stencilEditorOpen"
       :tags="formTags"
       :values="simValues"
+      :qualities="simQualities"
       :selected="selectedTags"
       :selection-leaf="selectionLeaf"
       @set-tag="setTagValue"
+      @set-quality="setTagQuality"
       @reset="clearTagValues"
       @clear-selection="canvas.clearSelection()"
     />
