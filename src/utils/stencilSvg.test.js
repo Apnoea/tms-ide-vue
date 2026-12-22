@@ -1181,3 +1181,38 @@ describe('зоны диапазонов символа', () => {
     expect(json.ranges).toHaveLength(1)
   })
 })
+
+describe('фигуры с привязкой к качеству', () => {
+  const meta = { width: 20, height: 20, stateful: true, stateMode: 'boolean' }
+  const shapes = [
+    { type: 'rect', x: 0, y: 0, w: 20, h: 20, fill: 'none', state: 'true' },
+    { type: 'line', x1: 0, y1: 0, x2: 20, y2: 20, stroke: '#e11d48', quality: 'bad' },
+    { type: 'circle', cx: 10, cy: 10, r: 4, fill: 'none', quality: 'any' },
+  ]
+
+  it('своя группа на привязку поверх состояний; цвет свой, без заливки состояния', () => {
+    const svg = serializeSvg(shapes, meta)
+    expect(svg).toMatch(
+      /<g class="tms-q-show tms-q-show-bad">\s*<line class="tms-keep-color" [^>]*stroke="#e11d48"/
+    )
+    expect(svg).toMatch(/<g class="tms-q-show tms-q-show-any">\s*<circle class="tms-keep-color" /)
+    // Замкнутая фигура качества не получает метку заливки состояния.
+    expect(svg).not.toMatch(/tms-q-show-any">\s*<circle[^>]*tms-state-fill/)
+    expect(svg.indexOf('data-anim-suffix=".true"')).toBeLessThan(svg.indexOf('tms-q-show-bad'))
+  })
+
+  it('round-trip: привязка к качеству читается обратно, состояния у фигуры качества нет', () => {
+    const back = parseStencilSvg(serializeSvg(shapes, meta))
+    expect(back.map((s) => [s.type, s.state, s.quality])).toEqual([
+      ['rect', 'true', undefined],
+      ['line', undefined, 'bad'],
+      ['circle', undefined, 'any'],
+    ])
+  })
+
+  it('у символа без анимации состояния группы качества тоже пишутся', () => {
+    const svg = serializeSvg(shapes, { width: 20, height: 20 })
+    expect(svg).toContain('<g class="tms-q-show tms-q-show-bad">')
+    expect(svg).not.toContain('data-anim-suffix')
+  })
+})

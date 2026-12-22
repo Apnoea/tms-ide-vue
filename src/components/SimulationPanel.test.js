@@ -33,13 +33,16 @@ it('SimulationPanel: заголовок «Симуляция › Символ»,
   expect(w.emitted('clear-selection')).toHaveLength(1)
 })
 
-// Сброс всех значений — рядом с поиском; место под него держится, пока значений нет.
+// Сброс всех значений — рядом с поиском. Кнопки сброса прячутся `invisible`, а не
+// убираются: место держится по обеим осям, строки не меняют высоту.
 it('SimulationPanel: сброс всех значений у поиска, без строк-пояснений', async () => {
   const empty = mountPanel([tag()])
-  expect(empty.find('.pi-refresh').exists()).toBe(false)
+  expect(empty.find('[data-test="sim-reset"]').classes()).toContain('invisible')
+  expect(empty.find('[data-test="sim-clear"]').classes()).toContain('invisible')
   expect(empty.text()).not.toContain('Пустое поле')
   const w = mountPanel([tag()], new Map([['P1.VALUE', 5]]))
-  await w.find('.pi-refresh').element.closest('button').click()
+  expect(w.find('[data-test="sim-clear"]').classes()).not.toContain('invisible')
+  await w.find('[data-test="sim-reset"]').trigger('click')
   expect(w.emitted('reset')).toHaveLength(1)
 })
 
@@ -111,5 +114,5 @@ it('SimulationPanel: качество тега — кнопки статусов
     ['P1.VALUE', 'uncertain'],
     ['P1.VALUE', null],
   ])
-  expect(w.find('.pi-refresh').exists()).toBe(true)
+  expect(w.find('[data-test="sim-reset"]').classes()).not.toContain('invisible')
 })

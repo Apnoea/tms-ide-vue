@@ -32,7 +32,7 @@ import {
 } from '../utils/stencilSvg'
 import { normalizeStateColor } from '../constants/animation'
 import { normalizeDomains } from '../constants/domains'
-import { QUALITY_MARKS, normalizeQualityColors } from '../constants/quality'
+import { QUALITY_MARKS, normalizeQualityColors, qualityMarkOf } from '../constants/quality'
 
 export const SHAPE_GRID = 1
 export const PORT_GRID = 5
@@ -119,6 +119,42 @@ export function createStencilEditor() {
   // Превью состояния (эмуляция animation-hidden): 'all' — все фигуры, иначе ключ
   // состояния. В синглтоне: селектор рисует инспектор, фигуры фильтрует StencilEditor.
   const previewState = ref('all')
+  // Превью качества на столе: null — нет, 'good' — обычный вид (фигуры качества скрыты,
+  // метки нет), 'uncertain' | 'bad' — метка статуса, его фигуры и (у плохого с флагом
+  // `quality`) все положения. Как и превью состояния, в историю не идёт.
+  const previewQuality = ref(null)
+  // Превью зоны диапазонов: индекс строки `meta.ranges` или null — стол красит контуры
+  // её цветом, как класс зоны в рантайме.
+  const previewZone = ref(null)
+
+  /**
+   * Метка качества по умолчанию — тем же правилом, что в выгрузке (`qualityMarkOf`): свои
+   * фигуры качества → без метки, подпись-значение → подложка, иначе значок.
+   */
+  const defaultQualityMark = computed(() =>
+    qualityMarkOf({
+      qualityShapes: shapes.value.some((s) => !!s.quality),
+      slots: shapes.value.some((s) => s.type === 'text' && s.valueText) ? [{ type: 'Text' }] : [],
+    })
+  )
+  /**
+   * Метка, которой символ реально помечается: своя (`meta.qualityMark`) либо по умолчанию.
+   * Редактор показывает итог, а не «Авто»; пустое поле в данных остаётся (встроенные
+   * символы и старые проекты его не знают).
+   */
+  const effectiveQualityMark = computed(() =>
+    QUALITY_MARKS.includes(meta.qualityMark) ? meta.qualityMark : defaultQualityMark.value
+  )
+
+  /**
+   * Выбор метки: совпавшая с умолчанием не хранится — символ остаётся «без своей метки»
+   * (у символа набора иначе появилась бы правка проекта без видимой разницы).
+   */
+  function setQualityMark(value) {
+    if (!QUALITY_MARKS.includes(value) || value === effectiveQualityMark.value) return
+    meta.qualityMark = value === defaultQualityMark.value ? '' : value
+    commit()
+  }
 
   // id редактируемого символа (null = создание нового). При правке id заблокирован
   // (= имя папки) и исключён из проверки уникальности.
@@ -176,6 +212,7 @@ export function createStencilEditor() {
     if (previewState.value !== 'all' && !stateKeyExists(previewState.value)) {
       previewState.value = 'all'
     }
+    if (previewZone.value !== null && !meta.ranges?.[previewZone.value]) previewZone.value = null
   }
   /** Есть ли такой ключ состояния в текущей мете (для валидации превью). */
   function stateKeyExists(key) {
@@ -583,6 +620,10 @@ export function createStencilEditor() {
 
   function removeRange(idx) {
     meta.ranges = withZeroStart(meta.ranges.filter((_, i) => i !== idx))
+    // Превью держит индекс строки: удалённая строка — превью снимаем, строка ниже —
+    // её номер сдвигается вслед.
+    if (previewZone.value === idx) previewZone.value = null
+    else if (previewZone.value > idx) previewZone.value -= 1
     commit()
   }
 
@@ -804,6 +845,8 @@ export function createStencilEditor() {
     selectedIds.value = []
     tool.value = 'select'
     previewState.value = 'all' // превью прошлого черновика ссылалось на чужие состояния
+    previewQuality.value = null
+    previewZone.value = null
     history.value = []
     histIndex.value = -1
     commit()
@@ -833,6 +876,8 @@ export function createStencilEditor() {
     meta.ranges = []
     meta.portSeq = 0
     previewState.value = 'all'
+    previewQuality.value = null
+    previewZone.value = null
     shapes.value = []
     ports.value = []
     tool.value = 'select'
@@ -900,6 +945,10 @@ export function createStencilEditor() {
     editingId,
     presetInfo,
     previewState,
+    previewQuality,
+    previewZone,
+    effectiveQualityMark,
+    setQualityMark,
     canUndo,
     canRedo,
     hasChanges,

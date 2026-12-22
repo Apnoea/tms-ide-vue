@@ -23,6 +23,7 @@ import {
 } from '../constants/animation'
 import {
   buildQualityCssRules,
+  hasQualityShapes,
   qualityBinding,
   qualityColorsOf,
   qualityMarkOf,
@@ -763,7 +764,11 @@ function inlineStyles(cellExports, linkExports) {
   // Качество: метки, «все положения» у символов с флагом, пунктир проводов. id символа
   // уходит в селектор без эскейпа сознательно: в CSS escapeAttr не помог бы, безопасность
   // держит маска реестра (constants/ids STENCIL_ID_RE).
-  const withQuality = [...cellExports, ...linkExports].some((s) => s.qualityTags?.length)
+  // Фигуры качества (привязка фигуры символа к статусу) прячет то же правило — оно нужно
+  // и экземпляру без тегов, иначе его фигуры качества были бы видны всегда.
+  const withQuality =
+    [...cellExports, ...linkExports].some((s) => s.qualityTags?.length) ||
+    formStencils.some(hasQualityShapes)
   const qualityCss = withQuality
     ? indent(
         buildQualityCssRules({

@@ -6,7 +6,9 @@
  *
  * Фигуры со состоянием группируются в `<g data-anim-suffix=".<ключ>">`, оттуда же
  * строится animationTemplate. Подпись участвует в видимости по состоянию, но не в
- * перекраске — CSS исключает `<text>`.
+ * перекраске — CSS исключает `<text>`. Фигуры с привязкой к качеству — в
+ * `<g class="tms-q-show tms-q-show-<привязка>">`: карточек им не нужно, показывает CSS;
+ * цвет у них свой (`tms-keep-color`), перекраска по состоянию и зонам их не трогает.
  */
 
 import {
@@ -16,9 +18,15 @@ import {
   STENCIL_ID_RE,
   isValidParamKey,
 } from '../constants/ids'
-import { normalizeStateColor } from '../constants/animation'
+import { KEEP_COLOR_CLASS, normalizeStateColor } from '../constants/animation'
 import { normalizeDomains } from '../constants/domains'
-import { QUALITY_MARKS, normalizeQualityColors } from '../constants/quality'
+import {
+  CLASS_Q_SHOW,
+  QUALITY_MARKS,
+  SHAPE_QUALITIES,
+  normalizeQualityColors,
+  shapeQualityClass,
+} from '../constants/quality'
 import { cleanRangeRows } from './rangeRows'
 import { TEXT_SHAPE_SIZE, normalizeFont } from '../constants/text'
 import {
@@ -142,7 +150,9 @@ function stateGroups(shapes, meta) {
 export function serializeSvg(shapes, meta) {
   const w = num(meta.width)
   const h = num(meta.height)
-  const all = shapes || []
+  // Фигуры с привязкой к качеству — своими группами поверх остального: видимость у них
+  // решает качество, а не состояние (constants/quality).
+  const all = (shapes || []).filter((s) => !SHAPE_QUALITIES.includes(s.quality))
   // Метку tms-state-fill ставим только у stateful-символов (иначе перекрашивать
   // по состоянию нечего — см. fillClassAttr).
   const markFill = !!meta?.stateful
@@ -172,6 +182,15 @@ export function serializeSvg(shapes, meta) {
   } else {
     const body = groupBody(all, markFill)
     groups = body ? `  <g>\n${body}\n  </g>\n` : ''
+  }
+  // Фигуры качества держат свой цвет (KEEP_COLOR_CLASS): правила цвета состояния и зон
+  // их не красят, заливки состояния у них нет — вид качества один в любом положении.
+  for (const binding of SHAPE_QUALITIES) {
+    const body = groupBody(
+      (shapes || []).filter((s) => s.quality === binding),
+      false
+    ).replace(/^(\s*<\w+)/gm, `$1 class="${KEEP_COLOR_CLASS}"`)
+    if (body) groups += `  <g class="${shapeQualityClass(binding)}">\n${body}\n  </g>\n`
   }
   // Без XML-декларации: `src/library/<id>/shape.svg` пишут два пути (сохранение из
   // редактора и запись при импорте .zip), и второй её не ставит — с ней файл «дышал»
@@ -288,25 +307,34 @@ function elementToShape(el) {
   }
 }
 
+/** Привязка группы к качеству по её классу `tms-q-show-<привязка>`; нет — null. */
+function groupQuality(el) {
+  const classes = (el.getAttribute('class') || '').split(/\s+/)
+  return SHAPE_QUALITIES.find((b) => classes.includes(`${CLASS_Q_SHOW}-${b}`)) || null
+}
+
 // Собирает фигуры рекурсивно: заходит внутрь `<g>` (наш формат и рукописные
 // символы держат примитивы в группе). Порядок — DFS в порядке документа.
-function collectShapes(parent, out, state = 'always') {
+function collectShapes(parent, out, state = 'always', quality = null) {
   for (const el of Array.from(parent.children)) {
     if (el.tagName.toLowerCase() === 'g') {
       // Суффикс `.<ключ>` → state фигуры (булев `.true`/`.false` или value-ключ
       // `.on`/`.s1`); группа без суффикса — наследует родительское (по умолчанию
-      // always). Ключ = суффикс без ведущей точки.
+      // always). Ключ = суффикс без ведущей точки. Класс `tms-q-show-<…>` — привязка
+      // к качеству.
       const suffix = el.getAttribute(ATTR_SUFFIX)
       const childState = suffix && suffix.startsWith('.') ? suffix.slice(1) : state
-      collectShapes(el, out, childState)
+      collectShapes(el, out, childState, groupQuality(el) || quality)
       continue
     }
     const shape = elementToShape(el)
     if (shape) {
       // Скругление: rect с rx, либо линия/ломаная с круглым linecap/linejoin.
       if (isRounded(el)) shape.rounded = true
-      // state пишем только для непустого состояния; `always` — дефолт без поля.
-      out.push(state === 'always' ? shape : { ...shape, state })
+      // Качество главнее состояния: у фигуры качества состояния нет. state пишем только
+      // для непустого состояния; `always` — дефолт без поля.
+      if (quality) out.push({ ...shape, quality })
+      else out.push(state === 'always' ? shape : { ...shape, state })
     }
   }
 }

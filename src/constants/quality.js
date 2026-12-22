@@ -35,12 +35,38 @@ export const QUALITY_COLORS = Object.freeze({ uncertain: '#f59e0b', bad: '#e11d4
 export const QUALITY_MARKS = ['badge', 'plate', 'none']
 
 /**
- * Метка символа: своя (`qualityMark` в stencil.json) или по умолчанию — у символа с
- * подписью-значением подложка (значение остаётся видно, вся карточка в цвете), у прочих
- * значок.
+ * Привязка фигуры символа к качеству (редактор символов): фигура видна только при своём
+ * статусе, в любом положении — качество главнее состояния. `any` — при любом
+ * недостоверном. В `shape.svg` — группа `<g class="tms-q-show tms-q-show-<привязка>">`.
+ */
+export const SHAPE_QUALITIES = ['uncertain', 'bad', 'any']
+export const CLASS_Q_SHOW = 'tms-q-show'
+export const shapeQualityClass = (binding) => `${CLASS_Q_SHOW} ${CLASS_Q_SHOW}-${binding}`
+
+/** Видна ли фигура с привязкой `binding` при статусе `status` (null / `good` — хорошее). */
+export function shapeQualityShows(binding, status) {
+  if (!SHAPE_QUALITIES.includes(binding)) return true
+  if (!QUALITY_STATUSES.includes(status)) return false
+  return binding === 'any' || binding === status
+}
+
+/**
+ * Есть ли у символа свои фигуры качества: у символа из реестра — по разметке, у
+ * черновика редактора — флагом `qualityShapes`.
+ */
+export function hasQualityShapes(stencil) {
+  if (typeof stencil?.qualityShapes === 'boolean') return stencil.qualityShapes
+  return new RegExp(`\\b${CLASS_Q_SHOW}-`).test(stencil?.svgText || '')
+}
+
+/**
+ * Метка символа: своя (`qualityMark` в stencil.json) или по умолчанию. Свои фигуры
+ * качества — уже метка, стандартной поверх не нужно; иначе у символа с подписью-значением
+ * подложка (значение остаётся видно, вся карточка в цвете), у прочих значок.
  */
 export function qualityMarkOf(stencil) {
   if (QUALITY_MARKS.includes(stencil?.qualityMark)) return stencil.qualityMark
+  if (hasQualityShapes(stencil)) return 'none'
   return (stencil?.slots || []).some((s) => s.type === 'Text') ? 'plate' : 'badge'
 }
 
@@ -72,12 +98,13 @@ export function qualityTagsOf(tms, rangeTag = null) {
 }
 
 /**
- * То же для символа: у статичного (подпись) тегов нет, а символ без метки и без «всех
- * положений» качество показать нечем — привязки только раздули бы выгрузку.
+ * То же для символа: у статичного (подпись) тегов нет, а символ без метки, без своих
+ * фигур качества и без «всех положений» качество показать нечем — привязки только
+ * раздули бы выгрузку.
  */
 export function stencilQualityTags(tms, stencil, rangeTag = null) {
   if (!stencil || stencil.static) return []
-  if (qualityMarkOf(stencil) === 'none' && !stencil.quality) return []
+  if (qualityMarkOf(stencil) === 'none' && !stencil.quality && !hasQualityShapes(stencil)) return []
   return qualityTagsOf(tms, rangeTag)
 }
 
@@ -129,40 +156,58 @@ const BADGE_R = 5
 const BADGE_GLYPH = { uncertain: '?', bad: '!' }
 
 /**
- * Метки статусов для рамки символа (`width`×`height`, координаты группы символа) —
- * скрыты, показывает их CSS по классу статуса на группе. Ставить ПОСЛЕ рисунка символа:
- * и значок, и подложка лежат поверх. Значок с поворотом символа не крутится: знак
- * остаётся читаемым. `stroke-width="0"`: правила цвета символа красят контуры потомков,
- * и проступило бы кольцо.
+ * Метка одного статуса для рамки символа (`width`×`height`, координаты группы символа).
+ * Значок с поворотом символа не крутится: знак остаётся читаемым. `stroke-width="0"`:
+ * правила цвета символа красят контуры потомков, и проступило бы кольцо. Редактор
+ * символов рисует ей превью статуса — разметка та же, что в выгрузке.
+ *
+ * @param {string} status
+ * @param {{ width: number, height: number, angle?: number, kind: string, color: string }} o
+ * @returns {string} SVG-разметка (пусто — метки нет)
+ */
+export function qualityMarkSvg(status, { width, height, angle = 0, kind, color }) {
+  if (kind === 'none' || !(width > 0) || !(height > 0)) return ''
+  if (kind === 'plate') {
+    return (
+      `<rect class="${markClass(status)} ${CLASS_Q_PLATE}" width="${width}" height="${height}" ` +
+      `rx="2" fill="${color}" fill-opacity="0.35" stroke-width="0" pointer-events="none"/>`
+    )
+  }
+  const turn = angle ? ` transform="rotate(${-angle} ${width} 0)"` : ''
+  return (
+    `<g class="${markClass(status)}" pointer-events="none"${turn}>` +
+    `<circle cx="${width}" cy="0" r="${BADGE_R}" fill="${color}" stroke-width="0"/>` +
+    `<text x="${width}" y="0" font-size="8" font-weight="700" font-family="Arial, sans-serif" ` +
+    `text-anchor="middle" dominant-baseline="central" fill="#ffffff">${BADGE_GLYPH[status]}</text>` +
+    `</g>`
+  )
+}
+
+/**
+ * Метки всех статусов — скрыты, показывает их CSS по классу статуса на группе. Ставить
+ * ПОСЛЕ рисунка символа: и значок, и подложка лежат поверх.
  *
  * @param {{ width: number, height: number, angle?: number, kind: string, colors: object }} o
  * @returns {string} SVG-разметка (пусто — меток нет)
  */
-export function qualityMarksSvg({ width, height, angle = 0, kind, colors }) {
-  if (kind === 'none' || !(width > 0) || !(height > 0)) return ''
-  return QUALITY_STATUSES.map((status) => {
-    const color = colors[status]
-    if (kind === 'plate') {
-      return (
-        `<rect class="${markClass(status)} ${CLASS_Q_PLATE}" width="${width}" height="${height}" ` +
-        `rx="2" fill="${color}" fill-opacity="0.35" stroke-width="0" pointer-events="none"/>`
-      )
-    }
-    const turn = angle ? ` transform="rotate(${-angle} ${width} 0)"` : ''
-    return (
-      `<g class="${markClass(status)}" pointer-events="none"${turn}>` +
-      `<circle cx="${width}" cy="0" r="${BADGE_R}" fill="${color}" stroke-width="0"/>` +
-      `<text x="${width}" y="0" font-size="8" font-weight="700" font-family="Arial, sans-serif" ` +
-      `text-anchor="middle" dominant-baseline="central" fill="#ffffff">${BADGE_GLYPH[status]}</text>` +
-      `</g>`
-    )
-  }).join('')
+export function qualityMarksSvg({ colors, ...frame }) {
+  return QUALITY_STATUSES.map((status) =>
+    qualityMarkSvg(status, { ...frame, color: colors[status] })
+  ).join('')
 }
 
+/** Пороги статусов подписью: «64–191», «0–63». */
+export const QUALITY_CODES = Object.fromEntries(
+  QUALITY_STATUSES.map((s) => [s, `${QUALITY_RANGES[s].min}–${QUALITY_RANGES[s].max}`])
+)
+/** Порог хорошего — только подписью (привязок у него нет: это обычный вид). */
+export const QUALITY_GOOD_CODE = '192–255'
+
 /**
- * CSS качества: метки скрыты, класс статуса на группе показывает свою (плохое прячет
- * сомнительную); у символов с флагом `quality` при плохом видны все положения — данные
- * ненадёжны, конкретное положение не утверждаем; провода при плохом — пунктиром.
+ * CSS качества: метки и фигуры качества скрыты, класс статуса на группе показывает свои
+ * (плохое прячет сомнительную метку); у символов с флагом `quality` при плохом видны все
+ * положения — данные ненадёжны, конкретное положение не утверждаем; провода при плохом —
+ * пунктиром.
  *
  * @param {object} [o]
  * @param {string[]} [o.positionStencils] — id символов с флагом «все положения»
@@ -177,11 +222,15 @@ export function buildQualityCssRules({
 } = {}) {
   const bad = qualityClass('bad')
   const mark = (status) => `${scope}.${qualityClass(status)} > .${CLASS_Q_MARK}-${status}`
+  // Фигура качества: при своём статусе и при обоих отмеченных (`any`).
+  const shows = (status) =>
+    [status, 'any'].map((b) => `${scope}.${qualityClass(status)} .${CLASS_Q_SHOW}-${b}`).join(', ')
   return [
-    `${scope}.${CLASS_Q_MARK} { display: none; }`,
+    `${scope}.${CLASS_Q_MARK}, ${scope}.${CLASS_Q_SHOW} { display: none; }`,
     `${scope}.${CLASS_Q_PLATE} { mix-blend-mode: multiply; }`,
     ...QUALITY_STATUSES.map((status) => `${mark(status)} { display: inline; }`),
     `${scope}.${bad} > .${CLASS_Q_MARK}-uncertain { display: none; }`,
+    ...QUALITY_STATUSES.map((status) => `${shows(status)} { display: inline; }`),
     ...positionStencils.map(
       (id) =>
         `${scope}[data-tms-stencil="${id}"].${bad} .animation-hidden { display: initial !important; }`

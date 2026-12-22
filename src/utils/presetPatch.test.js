@@ -270,6 +270,15 @@ describe('sameShapeStates', () => {
     const moved = SHAPES.map((sh) => (sh.state === 'mid' ? { ...sh, state: 'on' } : sh))
     expect(sameShapeStates(SHAPES, moved)).toBe(false)
   })
+
+  it('привязка к качеству — тоже видимость; `always` равно «без состояния»', () => {
+    const line = { type: 'line', x1: 0, y1: 0, x2: 20, y2: 20 }
+    const base = [...SHAPES, line]
+    expect(sameShapeStates(base, [...SHAPES, { ...line, state: 'always' }])).toBe(true)
+    expect(sameShapeStates(base, [...SHAPES, { ...line, state: 'always', quality: 'bad' }])).toBe(
+      false
+    )
+  })
 })
 
 describe('presetEditResult', () => {

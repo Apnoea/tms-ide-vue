@@ -18,9 +18,15 @@ import { rangeBarSegments } from '../utils/rangeBar'
 const props = defineProps({
   ranges: { type: Array, default: () => [] },
   readonly: { type: Boolean, default: false },
+  /**
+   * Глаз у строки — превью зоны (редактор символов, как у состояний); `previewIndex` —
+   * строка в превью, null — нет. Без `previewable` глаза нет (холст).
+   */
+  previewable: { type: Boolean, default: false },
+  previewIndex: { type: Number, default: null },
 })
 
-defineEmits(['update-range', 'add-range', 'remove-range'])
+defineEmits(['update-range', 'add-range', 'remove-range', 'preview'])
 
 /** Сегменты полоски-превью; `null` — рисовать нечего (нет годных строк). */
 const bar = computed(() => rangeBarSegments(props.ranges))
@@ -64,8 +70,27 @@ const boundText = (v, sign) => (v === null || v === undefined ? sign : String(v)
     <template v-if="!readonly">
       <div class="space-y-1">
         <div v-for="(r, idx) in ranges" :key="idx" class="flex items-center gap-1.5">
-          <!-- Цвет ПЕРВЫМ: он метка строки, а не настройка в конце — глаз связывает его
-               с числами. Границы по содержимому (пять знаков), удаление справа. -->
+          <!-- Глаз — превью зоны на столе, как у строки состояния; повторный клик снимает. -->
+          <button
+            v-if="previewable"
+            type="button"
+            v-tooltip.top="
+              previewIndex === idx ? 'Убрать превью зоны' : 'Показать символ в этой зоне'
+            "
+            :data-zone-preview="idx"
+            class="flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded transition-colors"
+            :class="
+              previewIndex === idx
+                ? 'bg-primary-50 text-primary-600'
+                : 'text-surface-300 hover:text-surface-600'
+            "
+            @click="$emit('preview', previewIndex === idx ? null : idx)"
+          >
+            <i class="pi pi-eye text-xs!" />
+          </button>
+          <!-- Цвет ПЕРВЫМ (после глаза превью): он метка строки, а не настройка в конце —
+               взгляд связывает его с числами. Границы по содержимому (пять знаков),
+               удаление справа. -->
           <ColorField
             :model-value="rowColor(r)"
             class="shrink-0"

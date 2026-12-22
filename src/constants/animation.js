@@ -64,6 +64,11 @@ export const STATE_FILL_CLASS = 'tms-state-fill'
 // Ставится и в экспортном SVG, и в живом DOM: иначе симуляция расходится с view.svg.
 export const RANGE_FILL_CLASS = 'tms-range-fill'
 
+// Фигура держит свой цвет: правила цвета состояния, зон и обесточивания её не красят.
+// Ставится на фигуры качества символа — качество главнее состояния (constants/quality).
+export const KEEP_COLOR_CLASS = 'tms-keep-color'
+const recolored = `*:not(text):not(.${KEEP_COLOR_CLASS})`
+
 /** stateColors[key] → { stroke, fill }: строка = только контур, объект = оба. */
 export function normalizeStateColor(value) {
   if (!value) return { stroke: '', fill: '' }
@@ -124,7 +129,7 @@ export function buildStateColorCssRules(stencils, { scope = '', strokeExtra = ''
       const sel = `${scope}.${stateColorClass(s.id, key)}:not(.${CLASS_OFF})`
       if (stroke)
         rules.push(
-          `${sel}, ${sel} *:not(text)${strokeExtra} { stroke: ${stroke} !important; }`,
+          `${sel}, ${sel} ${recolored}${strokeExtra} { stroke: ${stroke} !important; }`,
           textStrokeReset(sel)
         )
       // Фильтр по атрибуту, а не только по маркеру: маркер стоит и на залитых фигурах
@@ -153,7 +158,7 @@ export function buildRangeCssRules(colors = [], { scope = '', strokeExtra = '' }
   const rules = []
   const paint = (cls, hex) => {
     rules.push(
-      `${scope}.${cls}, ${scope}.${cls} *:not(text)${strokeExtra} { stroke: ${hex} !important; }`,
+      `${scope}.${cls}, ${scope}.${cls} ${recolored}${strokeExtra} { stroke: ${hex} !important; }`,
       textStrokeReset(`${scope}.${cls}`),
       `${scope}.${cls} .${RANGE_FILL_CLASS}, ${scope}.${cls}.${RANGE_FILL_CLASS} { fill: ${hex} !important; }`
     )

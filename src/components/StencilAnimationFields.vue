@@ -21,7 +21,13 @@ import RangeRows from './RangeRows.vue'
 import AnimationCard from './AnimationCard.vue'
 import { useStencilEditor, STATE_PRESETS } from '../composables/useStencilEditor'
 import { normalizeStateColor } from '../constants/animation'
-import { QUALITY_COLORS, QUALITY_LABELS, QUALITY_STATUSES } from '../constants/quality'
+import {
+  QUALITY_CODES,
+  QUALITY_COLORS,
+  QUALITY_GOOD_CODE,
+  QUALITY_LABELS,
+  QUALITY_STATUSES,
+} from '../constants/quality'
 import { isFillableShape } from '../utils/shapeSvg'
 
 const {
@@ -36,6 +42,10 @@ const {
   setStateColor,
   applyPositionPreset,
   previewState,
+  previewQuality,
+  previewZone,
+  effectiveQualityMark,
+  setQualityMark,
   addRange,
   updateRange,
   removeRange,
@@ -46,22 +56,16 @@ const {
 const stateSetLocked = computed(() => meta.locked || !!presetInfo.value)
 
 // ─── Качество сигнала (constants/quality) ───
-// «Авто» в данных — пустое поле; в списке у него своё значение: пустую строку Select
-// считает «ничего не выбрано» и показал бы пустое поле.
-const QUALITY_MARK_AUTO = 'auto'
+// Список показывает метку, которой символ помечается сейчас (`effectiveQualityMark`):
+// своя или по умолчанию — отдельного «Авто» нет.
 const QUALITY_MARK_OPTIONS = [
-  { value: QUALITY_MARK_AUTO, label: 'Авто' },
   { value: 'badge', label: 'Значок в углу' },
   { value: 'plate', label: 'Подложка' },
   { value: 'none', label: 'Без метки' },
 ]
 
-function setQualityMark(value) {
-  const next = value === QUALITY_MARK_AUTO ? '' : value || ''
-  if ((meta.qualityMark || '') === next) return
-  meta.qualityMark = next
-  commit()
-}
+/** Строки статусов: хорошее (обычный вид) и недостоверные — как кнопки симуляции. */
+const QUALITY_ROWS = ['good', ...QUALITY_STATUSES]
 
 /** Цвет метки статуса: свой у символа или по умолчанию. */
 const qualityColor = (status) => meta.qualityColors?.[status] || QUALITY_COLORS[status]
@@ -79,6 +83,16 @@ function setQualityColor(status, color) {
 function resetQualityColor(status) {
   setQualityColor(status, null)
   commit()
+}
+
+/** Глаз статуса — превью качества на столе; повторный клик убирает. */
+function togglePreviewQuality(status) {
+  previewQuality.value = previewQuality.value === status ? null : status
+}
+
+/** Глаз строки зоны (RangeRows) — превью зоны на столе; `null` снимает. */
+function setPreviewZone(idx) {
+  previewZone.value = idx
 }
 
 /**
@@ -357,8 +371,13 @@ function clearStateColor(key, which) {
         Цвет символа по числу тега. Границы включаются в диапазон: одинаковые («3 — 3») задают
         точное значение.
       </p>
+      <!-- У программного символа (`locked`) стола нет — рисунок задаёт код, превью
+           зоны показать негде. -->
       <RangeRows
         :ranges="meta.ranges"
+        :previewable="!meta.locked"
+        :preview-index="previewZone"
+        @preview="setPreviewZone"
         @update-range="updateRange"
         @add-range="addRange"
         @remove-range="removeRange"
@@ -376,13 +395,15 @@ function clearStateColor(key, which) {
       <div class="space-y-2">
         <div class="flex items-center gap-2">
           <span
-            v-tooltip.top="'Авто: у карточки значения — подложка, у прочих символов — значок'"
+            v-tooltip.top="
+              'По умолчанию: со своими фигурами качества — без метки, с подписью-значением — подложка, у прочих — значок'
+            "
             class="w-16 shrink-0 text-surface-700"
           >
             Метка
           </span>
           <Select
-            :model-value="meta.qualityMark || QUALITY_MARK_AUTO"
+            :model-value="effectiveQualityMark"
             :options="QUALITY_MARK_OPTIONS"
             option-label="label"
             option-value="value"
@@ -392,32 +413,66 @@ function clearStateColor(key, which) {
             @update:model-value="setQualityMark"
           />
         </div>
-        <!-- Цвета метки — пока она есть; крестик возвращает цвет по умолчанию. -->
-        <div
-          v-if="meta.qualityMark !== 'none'"
-          class="flex flex-wrap items-center gap-x-4 gap-y-2"
-          :class="{ 'pointer-events-none opacity-60': meta.locked }"
-        >
-          <span v-for="status in QUALITY_STATUSES" :key="status" class="flex items-center gap-2">
-            <ColorField
-              :model-value="qualityColor(status)"
-              @update:model-value="(v) => setQualityColor(status, v)"
-              @change="commit"
+        <!-- Статусы строками, как состояния: глаз — превью статуса на столе (метка и, у
+             плохого с «всеми положениями», все фигуры), справа цвет метки — пока она есть;
+             крестик возвращает цвет по умолчанию. Хорошее — обычный вид: фигуры качества
+             скрыты, метки нет, поэтому и цвета у строки нет. -->
+        <div class="space-y-1.5">
+          <div
+            v-for="status in QUALITY_ROWS"
+            :key="status"
+            class="grid items-center gap-1.5"
+            style="grid-template-columns: 30px minmax(0, 1fr) auto 30px"
+          >
+            <!-- У программного символа стола нет — глаза тоже; ячейка держит сетку. -->
+            <span v-if="meta.locked" aria-hidden="true"></span>
+            <button
+              v-else
+              type="button"
+              v-tooltip.top="
+                previewQuality === status
+                  ? 'Убрать превью качества'
+                  : 'Показать символ с этим качеством'
+              "
+              :data-quality-preview="status"
+              class="flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded transition-colors"
+              :class="
+                previewQuality === status
+                  ? 'bg-primary-50 text-primary-600'
+                  : 'text-surface-300 hover:text-surface-600'
+              "
+              @click="togglePreviewQuality(status)"
             >
-              <template #badge>
-                <button
-                  v-if="meta.qualityColors?.[status]"
-                  v-tooltip.top="'Вернуть цвет по умолчанию'"
-                  type="button"
-                  class="tms-reset-badge"
-                  @click.stop="resetQualityColor(status)"
-                >
-                  <i class="pi pi-times" />
-                </button>
-              </template>
-            </ColorField>
-            <span class="text-surface-700">{{ QUALITY_LABELS[status] }}</span>
-          </span>
+              <i class="pi pi-eye text-xs!" />
+            </button>
+            <span class="truncate text-surface-700">{{ QUALITY_LABELS[status] }}</span>
+            <span class="font-mono text-[11px] text-surface-500">
+              {{ status === 'good' ? QUALITY_GOOD_CODE : QUALITY_CODES[status] }}
+            </span>
+            <span
+              class="flex justify-center"
+              :class="{ 'pointer-events-none opacity-60': meta.locked }"
+            >
+              <ColorField
+                v-if="status !== 'good' && effectiveQualityMark !== 'none'"
+                :model-value="qualityColor(status)"
+                @update:model-value="(v) => setQualityColor(status, v)"
+                @change="commit"
+              >
+                <template #badge>
+                  <button
+                    v-if="meta.qualityColors?.[status]"
+                    v-tooltip.top="'Вернуть цвет по умолчанию'"
+                    type="button"
+                    class="tms-reset-badge"
+                    @click.stop="resetQualityColor(status)"
+                  >
+                    <i class="pi pi-times" />
+                  </button>
+                </template>
+              </ColorField>
+            </span>
+          </div>
         </div>
         <label
           v-if="meta.stateful"

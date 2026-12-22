@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { exportProject } from './exporter'
 import { parseSvgProject } from './projectLoader'
 import { LINK_Z } from '../stencils/linkDefaults'
@@ -920,7 +920,7 @@ describe('exportProject', () => {
       '.animation-q-bad.tms-wire-line, .animation-q-bad > .tms-wire-line { stroke-dasharray: 6 4; }'
     )
     expect(style).not.toContain('.animation-q-uncertain.tms-wire-line')
-    expect(style).toContain('.tms-q-mark { display: none; }')
+    expect(style).toContain('.tms-q-mark, .tms-q-show { display: none; }')
     expect(style).toContain('.animation-q-bad > .tms-q-mark-bad { display: inline; }')
   })
 
@@ -928,6 +928,49 @@ describe('exportProject', () => {
     const { svgText } = exportProject(mockGraph([mockCell({ id: 'c1', stencilId: 'cell_qw' })]))
     expect(svgText).not.toContain('tms-q-mark')
     expect(svgText).not.toContain('animation-q-')
+  })
+
+  describe('качество: фигуры символа, привязанные к статусу', () => {
+    const QSHAPES =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">' +
+      '<g><rect width="20" height="20" fill="none" stroke="#000"/></g>' +
+      '<g class="tms-q-show tms-q-show-bad"><line class="tms-keep-color" x1="0" y1="0" x2="20" y2="20" stroke="#e11d48"/></g>' +
+      '</svg>'
+    beforeEach(() => {
+      registerStencil(
+        {
+          id: 'cell_qshape',
+          label: 'Q shapes',
+          category: 'Тест',
+          width: 20,
+          height: 20,
+          slots: [{ key: 'onoff', type: 'Boolean' }],
+        },
+        QSHAPES
+      )
+    })
+    afterEach(() => unregisterStencil('cell_qshape'))
+
+    it('свои фигуры вместо стандартной метки: карточки качества есть, меток нет', () => {
+      const graph = mockGraph([
+        mockCell({ id: 'c1', stencilId: 'cell_qshape', slots: { onoff: 'T' } }),
+      ])
+      const { animations, svgText } = exportProject(graph)
+      expect(qualityTags(animations.animations['animation-cell_qshape-c1'])).toEqual(['T'])
+      expect(svgText).not.toContain('class="tms-q-mark')
+      const style = svgText.match(/<style>[\s\S]*<\/style>/)[0]
+      expect(style).toContain(
+        '.animation-q-bad .tms-q-show-bad, .animation-q-bad .tms-q-show-any { display: inline; }'
+      )
+    })
+
+    it('экземпляр без тегов: правило «скрыть» всё равно есть — иначе фигура видна всегда', () => {
+      const { svgText } = exportProject(
+        mockGraph([mockCell({ id: 'c1', stencilId: 'cell_qshape' })])
+      )
+      expect(svgText).toContain('.tms-q-mark, .tms-q-show { display: none; }')
+      expect(svgText).toContain('class="tms-q-show tms-q-show-bad"')
+    })
   })
 
   it('спецсимволы в теге слота (&, <, ") не ломают XML — round-trip через projectLoader', () => {

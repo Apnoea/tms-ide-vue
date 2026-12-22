@@ -99,4 +99,11 @@ describe('buildRangeCssRules', () => {
     )
     expect(state).toContain('stroke: none !important')
   })
+
+  it('фигуры со своим цветом (качество) не перекрашиваются ни зоной, ни состоянием', () => {
+    const [range] = buildRangeCssRules(['#10b981'])
+    expect(range).toContain('*:not(text):not(.tms-keep-color) { stroke: #10b981')
+    const [state] = buildStateColorCssRules([stencil({ false: '#94a3b8' })])
+    expect(state).toContain('*:not(text):not(.tms-keep-color) { stroke: #94a3b8')
+  })
 })

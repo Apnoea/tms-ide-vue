@@ -33,9 +33,22 @@ export function boolOf(value) {
 }
 
 /** Порог строки диапазона числом; не задан → null (граница открыта). */
-export function rangeBound(v) {
+function rangeBound(v) {
   const n = Number(v)
   return Number.isFinite(n) ? n : null
+}
+
+/**
+ * Подпись зоны по её порогам: «10–50», «= 3», «≥ 50», «≤ 10»; пустой порог и верх
+ * последней строки — открытая граница. Одна на кнопки зон симуляции и превью редактора.
+ */
+export function zoneLabel(ranges, row) {
+  const lo = rangeBound(row.min)
+  const hi = rangeBound(rowMax(ranges, row))
+  if (lo !== null && hi !== null) return lo === hi ? `= ${lo}` : `${lo}–${hi}`
+  if (lo !== null) return `≥ ${lo}`
+  if (hi !== null) return `≤ ${hi}`
+  return 'любое'
 }
 
 /**

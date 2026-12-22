@@ -2,12 +2,14 @@ import { describe, it, expect } from 'vitest'
 import {
   QUALITY_COLORS,
   buildQualityCssRules,
+  hasQualityShapes,
   normalizeQualityColors,
   qualityColorsOf,
   qualityMarkOf,
   qualityMarksSvg,
   qualityMultiBindings,
   qualityTagsOf,
+  shapeQualityShows,
   stencilQualityTags,
   worseQuality,
 } from './quality'
@@ -34,6 +36,28 @@ describe('вид символа', () => {
     })
     expect(qualityColorsOf(null)).toEqual(QUALITY_COLORS)
     expect(normalizeQualityColors({ bad: 'x' })).toBe(null)
+  })
+
+  it('свои фигуры качества: по разметке или флагу черновика; заменяют метку по умолчанию', () => {
+    const svgText = '<svg><g class="tms-q-show tms-q-show-any"><rect/></g></svg>'
+    expect(hasQualityShapes({ svgText })).toBe(true)
+    expect(hasQualityShapes({ svgText, qualityShapes: false })).toBe(false)
+    expect(hasQualityShapes({ svgText: '<svg><g class="tms-q-showcase"/></svg>' })).toBe(false)
+    expect(qualityMarkOf({ svgText, slots: [] })).toBe('none')
+    // Своя метка автора главнее: фигуры и значок вместе — его выбор.
+    expect(qualityMarkOf({ svgText, qualityMark: 'badge' })).toBe('badge')
+    expect(stencilQualityTags({ slots: { onoff: 'A' } }, { svgText })).toEqual(['A'])
+  })
+
+  it('фигура качества видна при своём статусе, `any` — при любом недостоверном', () => {
+    expect(shapeQualityShows(undefined, null)).toBe(true)
+    expect(shapeQualityShows('bad', null)).toBe(false)
+    expect(shapeQualityShows('bad', 'uncertain')).toBe(false)
+    expect(shapeQualityShows('bad', 'bad')).toBe(true)
+    expect(shapeQualityShows('any', 'uncertain')).toBe(true)
+    // Хорошее — обычный вид: фигуры качества скрыты, и «при любом» тоже.
+    expect(shapeQualityShows('any', 'good')).toBe(false)
+    expect(shapeQualityShows(undefined, 'good')).toBe(true)
   })
 })
 
@@ -93,5 +117,14 @@ describe('разметка и CSS', () => {
     expect(rules.join('\n')).not.toContain('animation-q-uncertain .line')
     expect(rules).toContain('.sim .animation-q-bad > .tms-q-mark-uncertain { display: none; }')
     expect(rules).toContain('.sim .tms-q-plate { mix-blend-mode: multiply; }')
+  })
+
+  it('CSS: фигуры качества скрыты, статус показывает свои и «при любом»', () => {
+    const rules = buildQualityCssRules()
+    expect(rules[0]).toBe('.tms-q-mark, .tms-q-show { display: none; }')
+    expect(rules).toContain(
+      '.animation-q-uncertain .tms-q-show-uncertain, .animation-q-uncertain .tms-q-show-any { display: inline; }'
+    )
+    expect(rules.join('\n')).not.toContain('.animation-q-uncertain .tms-q-show-bad')
   })
 })

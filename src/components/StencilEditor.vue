@@ -27,7 +27,14 @@ import { shapeStateKeys } from '../utils/stencilSvg'
 import { overlayButtonPositions } from '../utils/paperGeom'
 import { isAdditive } from '../utils/viewKeys'
 import { GRID_PERIOD, gridPatternLines, tickInset, rulerTicks } from '../utils/editorRulers'
-import { normalizeStateColor } from '../constants/animation'
+import { normalizeStateColor, rangeRowColor } from '../constants/animation'
+import {
+  QUALITY_COLORS,
+  QUALITY_LABELS,
+  qualityMarkSvg,
+  shapeQualityShows,
+} from '../constants/quality'
+import { zoneLabel } from '../utils/simValues'
 import { DRAW_TOOLS, ROTATE_ICON, STEPPER_PROPS } from '../constants/icons'
 import ContextMenuItem from './ContextMenuItem.vue'
 import GlyphIcon from './GlyphIcon.vue'
@@ -59,6 +66,9 @@ const {
   selectedPortSet,
   presetInfo,
   previewState,
+  previewQuality,
+  previewZone,
+  effectiveQualityMark,
   canUndo,
   canRedo,
   snapShapeX,
@@ -107,52 +117,122 @@ function stateLabelOf(key) {
   return key === 'true' ? 'Вкл' : 'Выкл'
 }
 
+/** Превью состояния, качества и зоны — стол эмулирует рантайм. */
+const statePreview = computed(() => meta.stateful && previewState.value !== 'all')
+/** Строка зоны в превью; null — превью зоны нет (или строку удалили). */
+const zoneRow = computed(() =>
+  previewZone.value === null ? null : (meta.ranges?.[previewZone.value] ?? null)
+)
+const anyPreview = computed(() => statePreview.value || !!previewQuality.value || !!zoneRow.value)
+
 /**
- * Показывать ли метки состояний: рисунок символа сам по себе не говорит, что линия
- * видна только во «Вкл». Пока включено превью, меток нет — там на столе и так только
- * фигуры выбранного состояния, а пунктир вокруг каждой был бы шумом.
+ * Показывать ли пометки привязок: рисунок символа сам по себе не говорит, что линия
+ * видна только во «Вкл» или только при плохом качестве. Пока включено превью, пометок
+ * нет — стол и так показывает картину рантайма, а пунктир вокруг каждой был бы шумом.
  */
-const showStateMarks = computed(() => meta.stateful && previewState.value === 'all')
+const showBindingMarks = computed(() => !anyPreview.value)
+
+/** Есть ли у фигуры привязка: к качеству — у любого символа, к состоянию — с анимацией. */
+const isBound = (s) => !!s.quality || (meta.stateful && !!s.state && s.state !== 'always')
 
 /** Цвет метки фигуры: пусто — фигура статична, метки нет. */
 function markStrokeFor(s) {
-  return showStateMarks.value && s.state && s.state !== 'always' ? STATE_MARK_STROKE : ''
+  return showBindingMarks.value && isBound(s) ? STATE_MARK_STROKE : ''
+}
+
+const QUALITY_BINDING_LABELS = {
+  uncertain: 'при сомнительном',
+  bad: 'при плохом',
+  any: 'при сомнительном · плохом',
 }
 
 /**
- * Подписи состояний — по габариту фигуры, над её левым верхним углом. Фигура в нескольких
- * состояниях подписана всеми через точку.
+ * Подписи привязок — по габариту фигуры, над её левым верхним углом. Фигура в нескольких
+ * состояниях подписана всеми через точку, фигура качества — статусом.
  */
 const stateLabels = computed(() => {
-  if (!showStateMarks.value) return []
-  return shapes.value
-    .filter((s) => s.state && s.state !== 'always')
-    .map((s) => {
-      const box = shapeBounds(s)
-      const label = shapeStateKeys(s.state).map(stateLabelOf).join(' · ')
-      return { id: s.id, label, x: box.x, y: box.y }
-    })
+  if (!showBindingMarks.value) return []
+  return shapes.value.filter(isBound).map((s) => {
+    const box = shapeBounds(s)
+    const label = s.quality
+      ? QUALITY_BINDING_LABELS[s.quality]
+      : shapeStateKeys(s.state).map(stateLabelOf).join(' · ')
+    return { id: s.id, label, x: box.x, y: box.y }
+  })
 })
 
-const previewLabel = computed(() => stateLabelOf(previewState.value))
+/**
+ * Плашка превью над столом: состояние, качество и зона — то, что сейчас эмулирует стол.
+ * Пусто — превью нет.
+ */
+const previewLabel = computed(() =>
+  [
+    statePreview.value ? stateLabelOf(previewState.value) : '',
+    previewQuality.value ? `качество ${QUALITY_LABELS[previewQuality.value].toLowerCase()}` : '',
+    zoneRow.value ? `зона ${zoneLabel(meta.ranges, zoneRow.value)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+)
+
+function clearPreview() {
+  previewState.value = 'all'
+  previewQuality.value = null
+  previewZone.value = null
+}
+
+/**
+ * При плохом качестве символ с флагом `quality` показывает все положения — превью
+ * плохого качества снимает фильтр по состоянию (цвет состояния остаётся, как в рантайме).
+ */
+const allPositions = computed(() => previewQuality.value === 'bad' && meta.quality)
+
 const renderShapes = computed(() => {
-  if (!meta.stateful || previewState.value === 'all') return shapes.value
-  const key = previewState.value
-  const visible = shapes.value.filter((s) => {
-    const keys = shapeStateKeys(s.state)
-    return !keys.length || keys.includes(key)
-  })
-  // Превью цвета состояния: тонируется обводка видимых фигур, заливка — только у
-  // замкнутых без своей заливки (как в экспорте). Подпись не тонируется: в CSS
-  // экспорта текст исключён.
-  const { stroke, fill } = normalizeStateColor(meta.stateColors?.[key])
-  if (!stroke && !fill) return visible
+  if (!anyPreview.value) return shapes.value
+  // Фигуры качества в превью видны только при своём статусе; качество главнее
+  // состояния — фильтр по состоянию их не касается.
+  let visible = shapes.value.filter(
+    (s) => !s.quality || shapeQualityShows(s.quality, previewQuality.value)
+  )
+  if (statePreview.value && !allPositions.value) {
+    const key = previewState.value
+    visible = visible.filter((s) => {
+      const keys = shapeStateKeys(s.state)
+      return !!s.quality || !keys.length || keys.includes(key)
+    })
+  }
+  // Цвет: зона красит контуры (класс зоны рантайма), цвет состояния — поверх неё: в CSS
+  // рантайма его правило сильнее. Заливка — только у замкнутых без своей заливки (как в
+  // экспорте). Подпись и фигуры качества не тонируются: в CSS экспорта текст исключён,
+  // а фигуры качества держат свой цвет (KEEP_COLOR_CLASS).
+  const zoneStroke = zoneRow.value ? rangeRowColor(zoneRow.value) : ''
+  const { stroke, fill } = statePreview.value
+    ? normalizeStateColor(meta.stateColors?.[previewState.value])
+    : {}
+  if (!zoneStroke && !stroke && !fill) return visible
   return visible.map((s) => {
-    if (s.type === 'text') return s
+    if (s.type === 'text' || s.quality) return s
     const next = { ...s }
+    if (zoneStroke) next.stroke = zoneStroke
     if (stroke) next.stroke = stroke
     if (fill && takesStateFill(s)) next.fill = fill
     return next
+  })
+})
+
+/**
+ * Метка качества на столе — та же разметка, что уходит в выгрузку (constants/quality);
+ * вид — тот, что показан в свойствах символа (`effectiveQualityMark`).
+ */
+const qualityPreviewSvg = computed(() => {
+  const status = previewQuality.value
+  // Хорошее — обычный вид, метки нет.
+  if (!status || status === 'good') return ''
+  return qualityMarkSvg(status, {
+    width: meta.width,
+    height: meta.height,
+    kind: effectiveQualityMark.value,
+    color: meta.qualityColors?.[status] || QUALITY_COLORS[status],
   })
 })
 
@@ -882,12 +962,13 @@ onMounted(updateRuler)
       </div>
       <!-- Левая линейка (Y) + холст -->
       <div class="relative flex flex-1 min-h-0">
-        <!-- Превью состояния выбирается в СТРОКЕ состояния (StencilAnimationFields): «какая
-             строка ↔ что видно на столе» — одна и та же вещь, отдельный контрол над
-             столом эту связь разрывал. Плашка-напоминание висит, пока превью включено:
-             иначе «часть фигур пропала» читается как баг. -->
+        <!-- Превью состояния и качества выбирается в СТРОКЕ состояния или статуса
+             (StencilAnimationFields): «какая строка ↔ что видно на столе» — одна и та же
+             вещь, отдельный контрол над столом эту связь разрывал. Плашка-напоминание
+             висит, пока превью включено: иначе «часть фигур пропала» или «откуда значок»
+             читается как баг. -->
         <div
-          v-if="meta.stateful && previewState !== 'all'"
+          v-if="previewLabel"
           class="absolute top-2 z-10 flex items-center gap-2 rounded border border-primary-200 bg-primary-50/90 px-2 py-1 text-xs text-primary-700 shadow-sm backdrop-blur-sm"
           :style="{ left: `${RULER + 8}px` }"
         >
@@ -895,9 +976,9 @@ onMounted(updateRuler)
           <span>Превью: {{ previewLabel }}</span>
           <button
             type="button"
-            v-tooltip.bottom="'Показать все фигуры'"
+            v-tooltip.bottom="'Убрать превью'"
             class="flex h-4 w-4 cursor-pointer items-center justify-center rounded text-primary-400 hover:text-primary-700"
-            @click="previewState = 'all'"
+            @click="clearPreview"
           >
             <i class="pi pi-times text-[10px]!" />
           </button>
@@ -1037,6 +1118,15 @@ onMounted(updateRuler)
                 :mark-dash="3 / scale"
                 @select="onShapeSelect(s.id, $event)"
               />
+
+              <!-- Превью качества: метка статуса поверх рисунка — та же разметка, что в
+                 выгрузке. Щелчки проходят к фигурам под ней. -->
+              <g
+                v-if="qualityPreviewSvg"
+                data-se-quality-preview
+                pointer-events="none"
+                v-html="qualityPreviewSvg"
+              ></g>
 
               <!-- Выступ за границу символа: штрих по чернилам фигур (маска), обрезанный
                  областью ВНЕ холста, и пунктир по габариту, до которого символ

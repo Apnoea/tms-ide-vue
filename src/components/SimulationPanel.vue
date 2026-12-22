@@ -18,8 +18,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { rangeRowColor } from '../constants/animation'
 import { QUALITY_COLORS, QUALITY_LABELS, QUALITY_STATUSES } from '../constants/quality'
 import { isStringType } from '../services/tagList'
-import { rangeBound, rangeRowFor, zoneValueFor } from '../utils/simValues'
-import { rowMax } from '../utils/rangeRows'
+import { rangeRowFor, zoneLabel, zoneValueFor } from '../utils/simValues'
 import InspectorHeading from './InspectorHeading.vue'
 import SearchField from './SearchField.vue'
 
@@ -94,16 +93,6 @@ const stateOptions = (t) =>
     .filter((s) => s.code !== '' && s.code != null)
     .map((s) => ({ label: s.label || s.key, value: s.code }))
 
-/** Подпись зоны по её порогам: пустой порог и верх последней строки — открытая граница. */
-function zoneLabel(ranges, row) {
-  const lo = rangeBound(row.min)
-  const hi = rangeBound(rowMax(ranges, row))
-  if (lo !== null && hi !== null) return lo === hi ? `= ${lo}` : `${lo}–${hi}`
-  if (lo !== null) return `≥ ${lo}`
-  if (hi !== null) return `≤ ${hi}`
-  return 'любое'
-}
-
 /**
  * Зоны диапазонов аналогового тега — кнопками под строкой: чтобы проверить окраску
  * символа по зоне, не нужно помнить его пороги. Клик ставит значение внутри зоны
@@ -169,20 +158,20 @@ const qualityDot = (status) => (status === 'good' ? null : { background: QUALITY
         @keyup.esc="query = ''"
       />
       <!-- Сброс ВСЕХ заданных значений: круговая стрелка отличает его от крестика,
-           который снимает значение одной строки. Место держим всегда — иначе поле поиска
-           меняло бы ширину на первом заданном значении и на сбросе. -->
-      <span class="w-8 shrink-0">
-        <Button
-          v-if="values.size || qualities.size"
-          v-tooltip.left="'Вернуть всем тегам случайные значения и хорошее качество'"
-          icon="pi pi-refresh"
-          severity="secondary"
-          text
-          size="small"
-          class="tms-icon-btn"
-          @click="emit('reset')"
-        />
-      </span>
+           который снимает значение одной строки. Кнопка есть всегда и прячется
+           `invisible`, а не `v-if`: место держится по обеим осям — иначе на первом
+           заданном значении и на сбросе менялись бы ширина поиска и высота строки. -->
+      <Button
+        v-tooltip.left="'Вернуть всем тегам случайные значения и хорошее качество'"
+        icon="pi pi-refresh"
+        severity="secondary"
+        text
+        size="small"
+        class="tms-icon-btn shrink-0"
+        :class="{ invisible: !(values.size || qualities.size) }"
+        data-test="sim-reset"
+        @click="emit('reset')"
+      />
     </div>
 
     <div class="flex-1 min-h-0 p-4 overflow-y-auto text-sm space-y-3">
@@ -246,20 +235,20 @@ const qualityDot = (status) => (status === 'good' ? null : { background: QUALITY
               input-class="w-24! text-center"
               @update:model-value="(v) => emit('set-tag', t.tag, v)"
             />
-            <!-- Место под кнопку держим всегда: иначе первое заданное значение сдвигало
-                 бы контрол влево. -->
-            <span class="w-6 shrink-0">
-              <Button
-                v-if="values.has(t.tag)"
-                v-tooltip.left="'Вернуть случайное значение'"
-                icon="pi pi-times"
-                severity="secondary"
-                text
-                size="small"
-                class="tms-row-btn"
-                @click="emit('set-tag', t.tag, null)"
-              />
-            </span>
+            <!-- Кнопка есть всегда, незаданному значению — `invisible`: место держится
+                 по обеим осям, первое заданное значение не сдвигает контрол и не меняет
+                 высоту строки. -->
+            <Button
+              v-tooltip.left="'Вернуть случайное значение'"
+              icon="pi pi-times"
+              severity="secondary"
+              text
+              size="small"
+              class="tms-row-btn shrink-0"
+              :class="{ invisible: !values.has(t.tag) }"
+              data-test="sim-clear"
+              @click="emit('set-tag', t.tag, null)"
+            />
           </span>
         </div>
 

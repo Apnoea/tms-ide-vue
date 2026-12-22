@@ -20,6 +20,7 @@ import { ALIGN_OPTIONS, FONT_FAMILIES, TEXT_SHAPE_SIZE, normalizeFont } from '..
 import { joinStateKeys, shapeStateKeys } from '../utils/stencilSvg'
 import { STEPPER_PROPS } from '../constants/icons'
 import { toHex6 } from '../constants/animation'
+import { QUALITY_CODES } from '../constants/quality'
 import { takeStep } from '../utils/stepper'
 
 const {
@@ -35,7 +36,7 @@ const {
   commit,
 } = useStencilEditor()
 
-// У символа из набора рисунок задаёт набор: правится только привязка к состоянию.
+// У символа из набора рисунок задаёт набор: правятся только привязки к состоянию и качеству.
 const isPresetSymbol = computed(() => !!presetInfo.value)
 
 const selectedShape = computed(() => shapes.value.find((s) => s.id === selectedId.value) || null)
@@ -269,6 +270,50 @@ function setShapeState(state) {
   commit()
 }
 
+/**
+ * Привязка к качеству — когда видна выделенная фигура: всегда либо только при своём
+ * статусе (constants/quality). Качество главнее состояния: фигура с привязкой к качеству
+ * видна при нём в любом положении, поэтому привязка к состоянию у неё снимается, а
+ * карточка состояния приглушена. Доступна у любого символа — качество от анимации
+ * состояния не зависит.
+ *
+ * Статусы отмечаются набором, как состояния «по значению»: оба отмеченных — фигура
+ * видна при любом недостоверном (`any` в модели); «Всегда» снимает отметки.
+ */
+const QUALITY_BINDINGS = [
+  { value: 'always', label: 'Всегда' },
+  { value: 'uncertain', label: 'При сомнительном' },
+  { value: 'bad', label: 'При плохом' },
+]
+const QUALITY_BINDING_KEYS = { always: ['always'], uncertain: ['uncertain'], bad: ['bad'] }
+const hasShapes = computed(() => selectedFor().length > 0)
+const shapeQuality = computed(() => commonValue((s) => s.quality || 'always') ?? null)
+const qualityBound = computed(() => shapeQuality.value !== 'always')
+// Модель Listbox: отмеченные строки; `any` — оба статуса, у пачки с разной привязкой — пусто.
+const qualityModel = computed(() =>
+  shapeQuality.value === 'any'
+    ? ['uncertain', 'bad']
+    : QUALITY_BINDING_KEYS[shapeQuality.value] || []
+)
+const qualityKey = ref(0)
+
+function onQualityChange({ originalEvent: e, value }) {
+  // Ctrl+A списка — хоткей стола «выделить все фигуры», не «отметить всё».
+  const keys = value.filter((k) => k !== 'always')
+  const next =
+    value.includes('always') && shapeQuality.value !== 'always'
+      ? 'always'
+      : keys.length > 1
+        ? 'any'
+        : keys[0] || 'always'
+  if ((e?.type === 'keydown' && e.code === 'KeyA') || next === shapeQuality.value) {
+    qualityKey.value++
+    return
+  }
+  applyToSelected(next === 'always' ? { quality: undefined } : { quality: next, state: 'always' })
+  commit()
+}
+
 // Listbox тоглит выбор: повторный клик по отмеченной строке в булевом режиме приходит
 // null — это не сброс привязки. «По значению» снятое последнее состояние возвращает
 // фигуру во «всегда», а отмеченное «Всегда» снимает остальные. Ctrl+A списка («все
@@ -296,7 +341,7 @@ function onBindingChange({ originalEvent: e, value }) {
 <template>
   <div class="space-y-2.5">
     <p v-if="isPresetSymbol" class="tms-hint">
-      Вид фигуры задаёт набор — здесь правится только её привязка к состоянию.
+      Вид фигуры задаёт набор — здесь правятся только её привязки к состоянию и качеству.
     </p>
     <!-- Подпись: содержимое; шрифт — ниже, после цвета. Обводки, заливки и скругления у
          неё нет. -->
@@ -419,7 +464,7 @@ function onBindingChange({ originalEvent: e, value }) {
       </label>
     </template>
     <!-- Остальной вид фигуры (толщина, заливка, скругление) — у символа из набора его
-         задаёт поставка, остаётся только привязка к состоянию ниже. -->
+         задаёт поставка, остаются только привязки ниже. -->
     <template v-if="!isPresetSymbol">
       <!-- У «разных» (поле «—») «+»/«−» и ↑/↓ сдвигают каждую фигуру на шаг, введённое
            число ставится всем. -->
@@ -481,18 +526,25 @@ function onBindingChange({ originalEvent: e, value }) {
         <span class="text-surface-700">Скругление</span>
       </label>
     </template>
-    <!-- Привязка к состоянию — карточкой под «Анимации», как в свойствах символа: та же
-         настройка со стороны фигуры. Только при включённой анимации состояния. -->
-    <div v-if="hasShapeState" class="space-y-2 border-t border-surface-200 pt-4">
+    <!-- Привязки — карточками под «Анимации», как в свойствах символа: та же настройка
+         со стороны фигуры. К состоянию — только при включённой анимации состояния, к
+         качеству — у любого символа. -->
+    <div v-if="hasShapes" class="space-y-2 border-t border-surface-200 pt-4">
       <div class="tms-field-label">Анимации</div>
       <AnimationCard
+        v-if="hasShapeState"
         icon="pi pi-eye text-cyan-500"
         title="Привязка"
         hint="к состоянию"
         data-test="state-binding"
+        :class="{ 'pointer-events-none opacity-60': qualityBound }"
       >
-        <template v-if="shapeState === null" #actions>
-          <span class="tms-hint">у выделенных разная</span>
+        <!-- Пометка о качестве — в шапке, а не сменой подсказки: другой текст другой
+             длины менял бы высоту карточки, и панель прыгала бы при каждом выборе. -->
+        <template v-if="qualityBound || shapeState === null" #actions>
+          <span class="tms-hint">
+            {{ qualityBound ? 'задаёт качество' : 'у выделенных разная' }}
+          </span>
         </template>
         <p class="tms-hint mb-2">
           {{
@@ -519,6 +571,49 @@ function onBindingChange({ originalEvent: e, value }) {
             <span class="min-w-0 flex-1 truncate">{{ option.label }}</span>
             <code v-if="option.code" class="font-mono text-[11px] text-surface-400">
               {{ option.code }}
+            </code>
+          </template>
+        </Listbox>
+      </AnimationCard>
+
+      <!-- Привязка к качеству — тем же видом, что к состоянию: где видна фигура. -->
+      <AnimationCard
+        icon="pi pi-wave-pulse text-rose-500"
+        title="Привязка"
+        hint="к качеству"
+        data-test="quality-binding"
+      >
+        <template v-if="shapeQuality === null" #actions>
+          <span class="tms-hint">у выделенных разная</span>
+        </template>
+        <p class="tms-hint mb-2">Где видна фигура: всегда или при отмеченном качестве.</p>
+        <Listbox
+          :key="qualityKey"
+          :model-value="qualityModel"
+          :options="QUALITY_BINDINGS"
+          option-label="label"
+          option-value="value"
+          multiple
+          class="w-full text-xs"
+          :pt="{ option: { class: 'gap-2 px-2! py-1.5!' } }"
+          @change="onQualityChange"
+        >
+          <template #option="{ option, selected }">
+            <i
+              class="pi text-[11px]!"
+              :class="
+                option.value === 'always'
+                  ? selected
+                    ? 'pi-check-circle'
+                    : 'pi-circle'
+                  : selected
+                    ? 'pi-check-square'
+                    : 'pi-stop'
+              "
+            />
+            <span class="min-w-0 flex-1 truncate">{{ option.label }}</span>
+            <code v-if="QUALITY_CODES[option.value]" class="font-mono text-[11px] text-surface-400">
+              {{ QUALITY_CODES[option.value] }}
             </code>
           </template>
         </Listbox>

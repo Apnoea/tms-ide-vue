@@ -123,6 +123,64 @@ it('StencilInspector: привязка к состоянию отмечает в
   expect(rows()[1].attributes('aria-selected')).toBe('true')
 })
 
+// Привязка к качеству главнее состояния: фигура видна при статусе в любом положении.
+it('StencilInspector: привязка к качеству снимает состояние и гасит его карточку', async () => {
+  const editor = useStencilEditor()
+  editor.reset()
+  editor.setAnimationMode('boolean')
+  editor.addShape({ type: 'rect', x: 0, y: 0, w: 10, h: 10, state: 'true' })
+  const wrapper = mountWithApp(StencilInspector)
+  const rows = () => wrapper.findAll('[data-test="quality-binding"] [role="option"]')
+  const stateCard = () => wrapper.find('[data-test="state-binding"]')
+  expect(rows().map((r) => r.attributes('aria-label'))).toEqual([
+    'Всегда',
+    'При сомнительном',
+    'При плохом',
+  ])
+  expect(stateCard().classes()).not.toContain('opacity-60')
+  const hint = stateCard().find('p').text()
+  await rows()[2].trigger('click')
+  expect(editor.shapes.value[0]).toMatchObject({ quality: 'bad', state: 'always' })
+  expect(stateCard().classes()).toContain('opacity-60')
+  // Пометка — в шапке, подсказка прежняя: высота карточки не меняется.
+  expect(stateCard().text()).toContain('задаёт качество')
+  expect(stateCard().find('p').text()).toBe(hint)
+  expect(editor.canUndo.value).toBe(true)
+  await rows()[0].trigger('click')
+  expect(editor.shapes.value[0].quality).toBeUndefined()
+  expect(stateCard().classes()).not.toContain('opacity-60')
+})
+
+// Статусы отмечаются набором, как состояния «по значению»: оба — `any`.
+it('StencilInspector: привязка к качеству — набор статусов, снятое последнее — «Всегда»', async () => {
+  const editor = useStencilEditor()
+  editor.reset()
+  editor.addShape({ type: 'rect', x: 0, y: 0, w: 10, h: 10 })
+  const wrapper = mountWithApp(StencilInspector)
+  const rows = () => wrapper.findAll('[data-test="quality-binding"] [role="option"]')
+  const checked = () => rows().map((r) => r.attributes('aria-selected'))
+  await rows()[1].trigger('click')
+  await rows()[2].trigger('click')
+  expect(editor.shapes.value[0].quality).toBe('any')
+  expect(checked()).toEqual(['false', 'true', 'true'])
+  await rows()[1].trigger('click')
+  expect(editor.shapes.value[0].quality).toBe('bad')
+  await rows()[2].trigger('click')
+  expect(editor.shapes.value[0].quality).toBeUndefined()
+  expect(checked()).toEqual(['true', 'false', 'false'])
+  // «Всегда» при отмеченных статусах снимает их.
+  await rows()[1].trigger('click')
+  await rows()[2].trigger('click')
+  await rows()[0].trigger('click')
+  expect(editor.shapes.value[0].quality).toBeUndefined()
+  // Ctrl+A списка — не «отметить всё».
+  await wrapper
+    .find('[data-test="quality-binding"] [role="listbox"]')
+    .trigger('keydown', { code: 'KeyA', ctrlKey: true })
+  await nextTick()
+  expect(editor.shapes.value[0].quality).toBeUndefined()
+})
+
 // «По значению» фигура может быть общей для нескольких состояний; булев — одно.
 it('StencilInspector: «по значению» состояния привязки переключаются набором', async () => {
   const editor = useStencilEditor()
