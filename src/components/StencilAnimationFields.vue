@@ -18,6 +18,7 @@ import AccordionHeader from 'primevue/accordionheader'
 import AccordionContent from 'primevue/accordioncontent'
 import ColorField from './ColorField.vue'
 import RangeRows from './RangeRows.vue'
+import PreviewEye from './PreviewEye.vue'
 import AnimationCard from './AnimationCard.vue'
 import { useStencilEditor, STATE_PRESETS } from '../composables/useStencilEditor'
 import { normalizeStateColor } from '../constants/animation'
@@ -253,23 +254,12 @@ function clearStateColor(key, which) {
                   :style="{ gridTemplateColumns: stateGridCols }"
                 >
                   <!-- Глаз = превью этого состояния на столе (повторный клик — все). -->
-                  <button
-                    type="button"
-                    v-tooltip.top="
-                      previewState === st.key
-                        ? 'Показать все фигуры'
-                        : 'Показать символ в этом состоянии'
-                    "
-                    class="flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded transition-colors"
-                    :class="
-                      previewState === st.key
-                        ? 'bg-primary-50 text-primary-600'
-                        : 'text-surface-300 hover:text-surface-600'
-                    "
-                    @click="togglePreview(st.key)"
-                  >
-                    <i class="pi pi-eye text-xs!" />
-                  </button>
+                  <PreviewEye
+                    :active="previewState === st.key"
+                    show-tip="Показать символ в этом состоянии"
+                    hide-tip="Показать все фигуры"
+                    @toggle="togglePreview(st.key)"
+                  />
                   <InputText
                     v-if="st.fixed"
                     :model-value="st.label"
@@ -426,25 +416,14 @@ function clearStateColor(key, which) {
           >
             <!-- У программного символа стола нет — глаза тоже; ячейка держит сетку. -->
             <span v-if="meta.locked" aria-hidden="true"></span>
-            <button
+            <PreviewEye
               v-else
-              type="button"
-              v-tooltip.top="
-                previewQuality === status
-                  ? 'Убрать превью качества'
-                  : 'Показать символ с этим качеством'
-              "
+              :active="previewQuality === status"
+              show-tip="Показать символ с этим качеством"
+              hide-tip="Убрать превью качества"
               :data-quality-preview="status"
-              class="flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded transition-colors"
-              :class="
-                previewQuality === status
-                  ? 'bg-primary-50 text-primary-600'
-                  : 'text-surface-300 hover:text-surface-600'
-              "
-              @click="togglePreviewQuality(status)"
-            >
-              <i class="pi pi-eye text-xs!" />
-            </button>
+              @toggle="togglePreviewQuality(status)"
+            />
             <span class="truncate text-surface-700">{{ QUALITY_LABELS[status] }}</span>
             <span class="font-mono text-[11px] text-surface-500">
               {{ status === 'good' ? QUALITY_GOOD_CODE : QUALITY_CODES[status] }}

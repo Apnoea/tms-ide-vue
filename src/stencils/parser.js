@@ -99,9 +99,10 @@ function templateRoot(stencil) {
  * снимается — экспортный SVG чист). Возвращается КОРНЕВОЙ `<svg>`-элемент клона;
  * вызывающий берёт его детей (в DOM холста или в сериализацию экспорта).
  *
- * Шаблон в кэше не мутируем — правки идут только по клону.
+ * Шаблон в кэше не мутируем — правки идут только по клону. Холсту нужна только
+ * разметка (svgInjector), выгрузке — ещё и карточки (`instantiate`).
  */
-function instantiateSvg(stencil, cellId, params) {
+export function instantiateSvg(stencil, cellId, params) {
   const tpl = templateRoot(stencil)
   if (!tpl) return null
   const root = tpl.cloneNode(true)

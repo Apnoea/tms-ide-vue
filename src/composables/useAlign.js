@@ -1,5 +1,5 @@
 import { computed } from 'vue'
-import { snapToGrid } from '../utils/grid'
+import { CANVAS_GRID, snapToGrid } from '../utils/grid'
 import { rotatedAabb } from '../utils/paperGeom'
 import { useCanvas } from './useCanvas'
 
@@ -145,14 +145,14 @@ export function useAlign() {
   function alignCells(mode) {
     const cells = selectedCells()
     if (cells.length < 2) return
-    const grid = canvas.paperRef.value?.options?.gridSize || 10
+    const grid = canvas.paperRef.value?.options?.gridSize || CANVAS_GRID
     applyMoves(cells, computeAlignMoves(mode, cellBoxes(cells), grid))
   }
 
   function distributeCells(axis) {
     const cells = selectedCells()
     if (cells.length < 3) return
-    const grid = canvas.paperRef.value?.options?.gridSize || 10
+    const grid = canvas.paperRef.value?.options?.gridSize || CANVAS_GRID
     applyMoves(cells, computeDistributeMoves(axis, cellBoxes(cells), grid))
   }
 

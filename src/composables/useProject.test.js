@@ -902,6 +902,20 @@ describe('useProject', () => {
       expect(deps.undo.initHistory).toHaveBeenCalled()
     })
 
+    it('копия забирает название, описание и фон формы', async () => {
+      seedForms([{ id: 'a', graphJson: { cells } }], 'a')
+      const ws = useWorkspaceStore()
+      ws.setFormTitle('a', 'Схема')
+      ws.setFormDescription('a', 'Описание')
+      ws.setFormBg('a', '#101828')
+      const { duplicateForm } = useProject(makeDeps())
+      await duplicateForm('a')
+
+      expect(ws.formTitleOf('a_copy')).toBe('Схема (копия)')
+      expect(ws.formDescriptionOf('a_copy')).toBe('Описание')
+      expect(ws.formBgOf('a_copy')).toBe('#101828')
+    })
+
     it('копия не делит ячейки с оригиналом (правка не течёт обратно)', async () => {
       seedForms([{ id: 'a', graphJson: { cells } }], 'a')
       const { duplicateForm } = useProject(makeDeps())

@@ -49,7 +49,7 @@ import AlignBlock from './AlignBlock.vue'
 import BodyStyleFields from './BodyStyleFields.vue'
 import FormFields from './FormFields.vue'
 import InspectorHeading from './InspectorHeading.vue'
-import { RANGE_SLOT, previewOuterKey } from '../constants/ids'
+import { BUS_STENCIL_ID, RANGE_SLOT, previewOuterKey } from '../constants/ids'
 import {
   isDefaultWireValue,
   linkRouting,
@@ -204,7 +204,7 @@ const details = computed(() => {
       stencilLabel: stencil?.label || tms.stencilId || '-',
       locked: !!tms.locked,
       color: tms.color || '',
-      isBus: tms.stencilId === 'cell_bus',
+      isBus: tms.stencilId === BUS_STENCIL_ID,
       // Толщина шины — высота ячейки.
       thickness: cell.get('size').height,
       thicknessMin: stencil?.height ?? 1,
@@ -254,11 +254,8 @@ const details = computed(() => {
     return {
       kind: 'link',
       id: cell.id,
-      // Толщина и цвет линии — из JointJS-attr, то есть реально отрисованные.
-      strokeWidth: cell.attr('line/strokeWidth') ?? 2,
-      strokeColor: cell.attr('line/stroke') || '#000000',
-      arrowStart: tms.arrowStart || null,
-      arrowEnd: tms.arrowEnd || null,
+      // Вид провода (толщина, цвет, наконечники) поля берут из `linkStyle` — общего на
+      // все выделенные провода, здесь его не дублируем.
       isWire: true,
       // Своя настройка провода — legacy прошлых схем (читается, снимается, не правится);
       // штатно провод наследует источник по цепи: шина или символ на конце.
@@ -593,12 +590,8 @@ const LINK_STYLE_ATTR = { strokeWidth: 'line/strokeWidth', strokeColor: 'line/st
 /** Выделенные провода (заблокированные не правим — замок read-only). */
 const linkTargets = computed(() => {
   canvas.graphVersion.value
-  const graph = canvas.graphRef.value
-  if (!graph) return []
-  return canvas
-    .writableItems(canvas.selection.value.filter((s) => s.kind === 'link'))
-    .map((s) => graph.getCell(s.id))
-    .filter(Boolean)
+  // writableItems уже отдаёт модели (без пропавших и заблокированных).
+  return canvas.writableItems(canvas.selection.value.filter((s) => s.kind === 'link'))
 })
 
 /** Значения для полей: общее у всех целей либо `undefined` при расхождении («разные»). */

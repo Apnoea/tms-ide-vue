@@ -2,8 +2,9 @@ import { getCurrentScope, onScopeDispose } from 'vue'
 import { useCanvas } from './useCanvas'
 import { MOTION_MS, prefersReducedMotion } from '../constants/motion'
 
-const MIN_ZOOM = 0.2
-const MAX_ZOOM = 4
+// Пределы масштаба холста; кнопки ± в тулбаре гаснут на них же.
+export const MIN_ZOOM = 0.2
+export const MAX_ZOOM = 4
 // Строка прокрутки в пикселях (deltaMode 1 у Firefox): ~высота строки интерфейса.
 const WHEEL_LINE_PX = 16
 // Шаг зума кнопками тулбара (крупнее колеса 0.9/1.1 — клик должен ощутимо двигать).

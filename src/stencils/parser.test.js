@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
-import { instantiate } from './parser'
+import { instantiate, instantiateSvg } from './parser'
 
-// parser.js экспортит только instantiate() — она внутри использует
-// interpolate / interpolateDeep / generateAnimations / injectIds, так что
-// тесты на instantiate покрывают всю цепочку.
+// instantiate() внутри использует interpolate / interpolateDeep / generateAnimations /
+// instantiateSvg, так что тесты на неё покрывают всю цепочку; instantiateSvg холст зовёт
+// напрямую — ей отдельная проверка, что разметка та же.
 
 const stencil = {
   id: 'cell_test',
@@ -53,6 +53,11 @@ describe('parser.instantiate', () => {
     const ids = [...root.querySelectorAll('[id]')].map((el) => el.getAttribute('id'))
     expect(ids).toContain('animation-cell_test-c1.RZ')
     expect(ids).toContain('animation-cell_test-c1.RZ-closed')
+  })
+
+  it('instantiateSvg даёт ту же разметку, что instantiate (холст и выгрузка совпадают)', () => {
+    const { root } = instantiate(stencil, 'c1', { onoff: 'X.Y' })
+    expect(instantiateSvg(stencil, 'c1').outerHTML).toBe(root.outerHTML)
   })
 
   it('удаляет data-anim-suffix из разметки экземпляра', () => {

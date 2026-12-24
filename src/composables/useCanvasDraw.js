@@ -2,8 +2,9 @@ import { ref, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { useCanvas } from './useCanvas'
 import { useUiStore } from '../stores/useUiStore'
-import { snapToGrid } from '../utils/grid'
-import { materializeShape, dedupeAdjacent } from '../stencils/shapeElement'
+import { CANVAS_GRID, snapToGrid } from '../utils/grid'
+import { materializeShape } from '../stencils/shapeElement'
+import { dedupeAdjacent, ellipseFromDrag } from '../utils/shapeSvg'
 import { TEXT_FONT_SIZE } from '../constants/text'
 
 /**
@@ -40,7 +41,7 @@ export function useCanvasDraw(paperContainer, { scheduleSnapshot }) {
   function localPoint(evt) {
     const paper = canvas.paperRef.value
     const p = paper.clientToLocalPoint(evt.clientX, evt.clientY)
-    const grid = paper.options.gridSize || 5
+    const grid = paper.options.gridSize || CANVAS_GRID
     return { x: snapToGrid(p.x, grid), y: snapToGrid(p.y, grid) }
   }
 
@@ -167,6 +168,11 @@ export function useCanvasDraw(paperContainer, { scheduleSnapshot }) {
     }
     const a = toContainer(drag.start)
     const b = toContainer(p)
+    // Превью эллипса — сам эллипс (с Shift — итоговый круг), как на столе редактора.
+    if (drag.tool === 'circle') {
+      drawPreview.value = { type: 'ellipse', ...ellipseFromDrag(a, b, drag.shift) }
+      return
+    }
     drawPreview.value = {
       type: 'rect',
       x: Math.min(a.x, b.x),
@@ -191,24 +197,15 @@ export function useCanvasDraw(paperContainer, { scheduleSnapshot }) {
       commitShape({ type: 'line', x1: start.x, y1: start.y, x2: end.x, y2: end.y })
       return
     }
+    if (tool === 'circle') {
+      // От угла до угла, Shift — ровный круг: тот же жест, что в редакторе символов.
+      commitShape({ type: 'circle', ...ellipseFromDrag(start, end, shift) })
+      return
+    }
     const x = Math.min(start.x, end.x)
     const y = Math.min(start.y, end.y)
     const w = Math.abs(end.x - start.x)
     const h = Math.abs(end.y - start.y)
-    if (tool === 'circle') {
-      // Shift — ровный круг (как в редакторе): по меньшей полуоси.
-      const rx = w / 2
-      const ry = h / 2
-      const r = Math.min(rx, ry)
-      commitShape({
-        type: 'circle',
-        cx: x + rx,
-        cy: y + ry,
-        rx: shift ? r : rx,
-        ry: shift ? r : ry,
-      })
-      return
-    }
     commitShape({ type: 'rect', x, y, w, h })
   }
 

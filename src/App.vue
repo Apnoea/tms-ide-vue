@@ -108,7 +108,7 @@ useEventListener(window, 'keydown', (event) => {
         <i class="pi pi-sitemap text-primary-500 shrink-0" />
         <span class="text-sm font-bold tracking-tight shrink-0">TMS IDE</span>
         <!-- Имя проекта: с ним выгружается архив; при открытии — из имени .zip,
-             правится щелчком. -->
+             правится кликом. -->
         <span class="text-surface-300 shrink-0" aria-hidden="true">·</span>
         <ProjectNameField />
       </div>

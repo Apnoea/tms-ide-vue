@@ -2,6 +2,8 @@ import { ref } from 'vue'
 import { shapes } from '@joint/core'
 import { getStencilById } from '../stencils/registry'
 import { snapToGrid } from '../utils/grid'
+// Абсолютные позиции портов — общей формулой: та же нужна отцеплению конца провода и
+// индексу портов при импорте.
 import { portPoints } from '../utils/portGeom'
 import { pickPassThroughPorts, spliceRotation } from '../utils/wireSplice'
 import { linkModelProps, syncLinkEndMarkers } from '../stencils/linkDefaults'
@@ -91,10 +93,6 @@ export function useWireSplice() {
     return { a, b, wirePoint, wireDir }
   }
 
-  // Абсолютные позиции портов — общей формулой (utils/portGeom): та же нужна
-  // отцеплению конца провода и индексу портов при импорте.
-  const portAbsPositions = portPoints
-
   /**
    * Разбивает провод на два сегмента с проходом через cell. Исходный линк
    * переиспользуется как source→cell.in (его tms/диапазоны/булево сохраняются),
@@ -142,7 +140,7 @@ export function useWireSplice() {
     // стороне курсора (см. spliceRotation). cell ещё в angle 0.
     const stencil = getStencilById(cell.get('tms')?.stencilId)
     if (stencil && !stencil.noRotate) {
-      const angle = spliceRotation(portAbsPositions(cell), wireDir, cursor, wirePoint)
+      const angle = spliceRotation(portPoints(cell), wireDir, cursor, wirePoint)
       if (angle !== 0) cell.rotate(angle)
     }
 
@@ -160,7 +158,7 @@ export function useWireSplice() {
       }
     }
 
-    const picked = pickPassThroughPorts(portAbsPositions(cell), a, b, wireDir)
+    const picked = pickPassThroughPorts(portPoints(cell), a, b, wireDir)
     if (!picked) return
     const { portIn, portOut } = picked
 

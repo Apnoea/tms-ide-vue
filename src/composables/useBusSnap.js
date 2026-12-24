@@ -3,6 +3,8 @@ import { getStencilById } from '../stencils/registry'
 import { busAttachPlacement, busLineY, BUS_SNAP_RANGE } from '../utils/busSnap'
 import { projectToScreen } from '../utils/paperGeom'
 import { useCanvas } from './useCanvas'
+import { BUS_STENCIL_ID } from '../constants/ids'
+import { CANVAS_GRID } from '../utils/grid'
 
 /**
  * Символ на шине: ложится на неё центром, разворачивается по стороне подноса и
@@ -22,7 +24,7 @@ export function useBusSnap() {
   const busSnapPreview = ref(null)
 
   function isBus(cell) {
-    return cell?.get('tms')?.stencilId === 'cell_bus'
+    return cell?.get('tms')?.stencilId === BUS_STENCIL_ID
   }
 
   /**
@@ -60,7 +62,7 @@ export function useBusSnap() {
         // Разворот на 180° не получают символы с текстовым содержимым (`static`:
         // карточка значения, подпись) и те, у кого стоит `noRotate`.
         canRotate: !stencil.noRotate && !stencil.static,
-        gridSize: paper?.options?.gridSize || 10,
+        gridSize: paper?.options?.gridSize || CANVAS_GRID,
       }
     )
   }
@@ -95,7 +97,7 @@ export function useBusSnap() {
    */
   function attachTargetOf(cell) {
     const tms = cell?.get('tms') || {}
-    if (!tms.stencilId || tms.stencilId === 'cell_bus' || tms.locked) return null
+    if (!tms.stencilId || tms.stencilId === BUS_STENCIL_ID || tms.locked) return null
     const pos = cell.get('position')
     const size = cell.get('size')
     const center = { x: pos.x + size.width / 2, y: pos.y + size.height / 2 }

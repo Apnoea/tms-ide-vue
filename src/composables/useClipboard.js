@@ -4,7 +4,8 @@ import { getStencilById } from '../stencils/registry'
 import { materializeStencil } from '../stencils/svgInjector'
 import { isShapeCell, materializeShape } from '../stencils/shapeElement'
 import { translateShape } from '../utils/shapeSvg'
-import { isFreeEnd, linkModelProps, normalizeLinkZ } from '../stencils/linkDefaults'
+import { linkModelProps, normalizeLinkZ } from '../stencils/linkDefaults'
+import { computeBridgeLinks } from '../utils/bridgeLinks'
 import { isBackgroundZ } from '../utils/zOrder'
 import { nplural } from '../utils/plural'
 import { snapToGrid } from '../utils/grid'
@@ -68,23 +69,19 @@ export function useClipboard({ scheduleSnapshot }) {
   }
 
   /**
-   * Собирает снимки всех bridge-линий набора cellIds — тем же правилом, что
-   * `computeBridgeLinks` (оно решает, что попадёт в выделение): каждый конец либо в
-   * наборе, либо свободен, и хотя бы один привязан. Свободный конец обязан
-   * копироваться: иначе провод, у которого он есть, выделяется вместе с символом, но
-   * молча не вставляется.
+   * Собирает снимки всех bridge-линий набора cellIds — самим `computeBridgeLinks` (оно
+   * же решает, что попадёт в выделение): каждый конец либо в наборе, либо свободен, и
+   * хотя бы один привязан. Свободный конец обязан копироваться: иначе провод, у
+   * которого он есть, выделяется вместе с символом, но молча не вставляется.
    */
   function collectBridgeLinkSnaps(cellIds) {
     const graph = canvas.graphRef.value
     if (!graph) return []
-    const set = new Set(cellIds)
-    const belongs = (end) => (end?.id ? set.has(end.id) : isFreeEnd(end))
     const out = []
-    for (const link of graph.getLinks()) {
+    for (const { id } of computeBridgeLinks(graph, cellIds)) {
+      const link = graph.getCell(id)
       const src = link.get('source')
       const tgt = link.get('target')
-      if (!src?.id && !tgt?.id) continue
-      if (!belongs(src) || !belongs(tgt)) continue
       out.push({
         // tms (rangeSource/boolSource) переносим.
         source: endSnap(src),

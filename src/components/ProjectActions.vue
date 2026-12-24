@@ -1,20 +1,18 @@
 <script setup>
 /**
  * Проектный I/O в топ-баре. Проект — единый .zip: «Открыть» по клику открывает
- * файловый picker для .zip, «Экспорт» скачивает проект одним .zip. Tag-list —
+ * файловый picker для .zip, «Сохранить» скачивает проект одним .zip. Tag-list —
  * отдельный контрол (TagListControl). Оркестрация — в CanvasPane через canvas.* .
  */
 import { ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import Button from 'primevue/button'
-import { useNotify } from '../composables/useNotify'
 import { useCanvas } from '../composables/useCanvas'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { useConfirmDanger } from '../composables/useConfirmDanger'
 
 const canvas = useCanvas()
 const workspace = useWorkspaceStore()
-const notify = useNotify()
 const confirmDanger = useConfirmDanger()
 
 // Ref на кнопку «Открыть» — target ConfirmPopup замены проекта.
@@ -51,12 +49,10 @@ async function openProject() {
     })
     if (!accepted) return
   }
+  // Ошибки ловит и показывает общая обёртка проектных операций (withProjectBusy).
   importing.value = true
   try {
     await canvas.importProjectFromArchive()
-  } catch (e) {
-    console.error('[ProjectActions] Ошибка импорта проекта:', e)
-    notify.error('Ошибка импорта проекта', e.message || String(e))
   } finally {
     importing.value = false
   }
@@ -77,18 +73,19 @@ async function openProject() {
       :disabled="importing"
       @click="openProject"
     />
-    <!-- Экспорт — главное действие (вывод проекта): лёгкий primary-акцент
-         (cyan-текст) против серого «Открыть». Только .zip. Невыгруженные правки
-         (dirtySinceExport) в UI не индицируются — флаг нужен только десктопной
-         оболочке для подтверждения закрытия окна; тултип о них упоминает. -->
+    <!-- «Сохранить» — главное действие (проект в .zip — и рабочий файл, и архив для
+         сервера; Ctrl+S): лёгкий primary-акцент (cyan-текст) против серого «Открыть».
+         Правки, не попавшие в .zip (dirtySinceExport), в UI не индицируются — флаг
+         нужен только десктопной оболочке для подтверждения закрытия окна; тултип о
+         них упоминает. -->
     <Button
       v-tooltip.bottom="
         canvas.dirtySinceExport.value
-          ? 'Есть изменения, не выгруженные в .zip · Ctrl+S'
-          : 'Экспортировать проект (.zip) · Ctrl+S'
+          ? 'Есть изменения, не сохранённые в .zip · Ctrl+S'
+          : 'Сохранить проект в .zip · Ctrl+S'
       "
       icon="pi pi-download"
-      label="Экспорт"
+      label="Сохранить"
       severity="primary"
       text
       size="small"

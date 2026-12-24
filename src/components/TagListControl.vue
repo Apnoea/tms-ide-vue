@@ -10,7 +10,7 @@ import Badge from 'primevue/badge'
 import { storeToRefs } from 'pinia'
 import TagRebindDialog from './TagRebindDialog.vue'
 import { useProjectStore } from '../stores/useProjectStore'
-import { useTagList, tagListTip } from '../composables/useTagList'
+import { TAGS_KEY, useTagList, tagListTip } from '../composables/useTagList'
 import { useTagRebind } from '../composables/useTagRebind'
 import { idbGet } from '../services/idb'
 
@@ -29,7 +29,7 @@ const buttonTip = computed(() =>
 )
 
 onMounted(async () => {
-  hasPersistedTags.value = !!(await idbGet('project:tags'))
+  hasPersistedTags.value = !!(await idbGet(TAGS_KEY))
   tryRestoreTagListHandle()
 })
 </script>

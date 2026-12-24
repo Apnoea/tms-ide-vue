@@ -1,7 +1,7 @@
 import { pickFile } from '../services/fileSystem'
 import { readTableFile, TableFileError, TABLE_EXTENSIONS } from '../services/tableImport'
 import { layoutTable, materializeTable } from '../services/tableLayout'
-import { snapToGrid } from '../utils/grid'
+import { CANVAS_GRID, snapToGrid } from '../utils/grid'
 import { useUiStore } from '../stores/useUiStore'
 import { useCanvas, genGroupId } from './useCanvas'
 import { useNotify } from './useNotify'
@@ -52,7 +52,7 @@ export function useTableImport({ scheduleSnapshot }) {
     if (!graph || !paper || ui.projectBusy) return
 
     const { shapes, width, height } = layoutTable(read.table)
-    const g = paper.options.gridSize || 10
+    const g = paper.options.gridSize || CANVAS_GRID
     const center = at ? null : viewCenter(paper)
     const corner = at ?? { x: center.x - width / 2, y: center.y - height / 2 }
     const origin = { x: snapToGrid(corner.x, g), y: snapToGrid(corner.y, g) }

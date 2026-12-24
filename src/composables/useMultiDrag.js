@@ -1,7 +1,7 @@
 import { useCanvas } from './useCanvas'
 import { isFreeEnd } from '../stencils/linkDefaults'
 import { snapToGrid } from '../utils/grid'
-import { CANVAS_GRID } from '../stencils/canvasPaper'
+import { CANVAS_GRID } from '../utils/grid'
 
 /**
  * Multi-drag: JointJS двигает только ячейку, за которую взялись, поэтому остальных

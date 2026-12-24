@@ -161,6 +161,8 @@ export function useForms(ctx) {
     const title = workspace.formTitleOf(id)
     if (title) workspace.setFormTitle(copyId, `${title} (копия)`)
     workspace.setFormDescription(copyId, workspace.formDescriptionOf(id))
+    const bg = workspace.formBgOf(id)
+    if (bg) workspace.setFormBg(copyId, bg)
     let ok = await persistForm(copyId, json)
     workspace.setActiveFormId(copyId)
     ok = (await persistMeta()) && ok

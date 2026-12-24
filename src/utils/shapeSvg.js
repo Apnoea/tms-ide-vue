@@ -60,6 +60,39 @@ export function radii(shape) {
   return { rx, ry }
 }
 
+/**
+ * Подряд идущие совпадающие вершины ломаной — мусор: у них общая ручка, тянется одна,
+ * и фигура «раздваивается». Приходят с завершающего двойного клика (два pointerdown в
+ * одной точке) и из архивов. Одно правило на холст и редактор символов.
+ */
+export function dedupeAdjacent(points) {
+  const out = []
+  for (const [x, y] of points || []) {
+    const prev = out[out.length - 1]
+    if (prev && prev[0] === x && prev[1] === y) continue
+    out.push([x, y])
+  }
+  return out
+}
+
+/**
+ * Эллипс по протяжке — один жест на холсте и в редакторе символов: от угла до угла,
+ * эллипс вписан в рамку от точки старта до курсора. С `circle` (Shift) — ровный круг
+ * по меньшей стороне рамки, прижатый к углу старта: круг не вылезает за протянутое.
+ *
+ * @param {{x:number, y:number}} start
+ * @param {{x:number, y:number}} end
+ * @returns {{cx:number, cy:number, rx:number, ry:number}}
+ */
+export function ellipseFromDrag(start, end, circle = false) {
+  let w = Math.abs(end.x - start.x)
+  let h = Math.abs(end.y - start.y)
+  if (circle) w = h = Math.min(w, h)
+  const x = end.x < start.x ? start.x - w : start.x
+  const y = end.y < start.y ? start.y - h : start.y
+  return { cx: x + w / 2, cy: y + h / 2, rx: w / 2, ry: h / 2 }
+}
+
 // Якорь подписи без поля `align` — центр. Кегль по умолчанию и шрифт (whitelist, тем же
 // семейством идёт замер) — в constants/text.
 const TEXT_SHAPE_ANCHOR = 'middle'

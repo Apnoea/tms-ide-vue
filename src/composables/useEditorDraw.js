@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
-import { snapToGrid } from '../utils/grid'
 import { TEXT_SHAPE_SIZE } from '../constants/text'
+import { dedupeAdjacent, ellipseFromDrag } from '../utils/shapeSvg'
 import { SHAPE_GRID } from './useStencilEditor'
 
 /**
@@ -22,7 +22,7 @@ import { SHAPE_GRID } from './useStencilEditor'
 export function useEditorDraw({ ed, scale, unitsFromEvent, snappedShape }) {
   const { tool, addShape, addPort, setTool } = ed
 
-  // Зажат ли Shift: у рисуемого эллипса он держит равные полуоси. Ref, а не shiftKey
+  // Зажат ли Shift: рисуемый эллипс он делает ровным кругом. Ref, а не shiftKey
   // события — нажатие Shift без движения мыши перерисовывает черновик сразу.
   const shiftHeld = ref(false)
   useEventListener(document, 'keydown', (e) => {
@@ -112,11 +112,11 @@ export function useEditorDraw({ ed, scale, unitsFromEvent, snappedShape }) {
       if (d.sx === d.cx && d.sy === d.cy) return
       addShape({ type: 'line', x1: d.sx, y1: d.sy, x2: d.cx, y2: d.cy })
     } else if (d.type === 'circle') {
-      // Радиусы — полуоси габарита от центра (курсор идёт по границе), с Shift равные:
-      // один инструмент даёт и эллипс, и ровный круг.
-      const { rx, ry } = draftRadii(d)
-      if (rx < SHAPE_GRID || ry < SHAPE_GRID) return
-      addShape({ type: 'circle', cx: d.sx, cy: d.sy, rx, ry })
+      // Эллипс тянется от угла до угла, с Shift — ровный круг: один инструмент и жест,
+      // как на холсте (ellipseFromDrag).
+      const e = draftEllipseOf(d)
+      if (e.rx * 2 < SHAPE_GRID || e.ry * 2 < SHAPE_GRID) return // клик без протяжки
+      addShape({ type: 'circle', ...e })
     }
   }
 
@@ -128,9 +128,7 @@ export function useEditorDraw({ ed, scale, unitsFromEvent, snappedShape }) {
   /** Набранное — в открытую ломаную (от двух точек), набор сбрасывается в любом случае. */
   function commitPolyline() {
     // Дедуп подряд идущих совпадающих точек: двойной клик добавляет лишнюю.
-    const pts = polyPoints.value.filter(
-      (p, i, arr) => i === 0 || p[0] !== arr[i - 1][0] || p[1] !== arr[i - 1][1]
-    )
+    const pts = dedupeAdjacent(polyPoints.value)
     polyPoints.value = []
     polyCursor.value = null
     if (pts.length >= 2) addShape({ type: 'polyline', points: pts })
@@ -169,19 +167,14 @@ export function useEditorDraw({ ed, scale, unitsFromEvent, snappedShape }) {
       h: Math.abs(d.cy - d.sy),
     }
   })
-  /** Полуоси тянущегося эллипса от центра; Shift — равные (ровный круг). */
-  function draftRadii(d) {
-    const rx = snapToGrid(Math.abs(d.cx - d.sx), SHAPE_GRID)
-    const ry = snapToGrid(Math.abs(d.cy - d.sy), SHAPE_GRID)
-    if (!shiftHeld.value) return { rx, ry }
-    const r = Math.max(rx, ry)
-    return { rx: r, ry: r }
-  }
+  /** Тянущийся эллипс: от угла старта до курсора; Shift — ровный круг. */
+  const draftEllipseOf = (d) =>
+    ellipseFromDrag({ x: d.sx, y: d.sy }, { x: d.cx, y: d.cy }, shiftHeld.value)
   const draftEllipse = computed(() => {
     const d = drawing.value
     if (d?.type !== 'circle') return null
-    const { rx, ry } = draftRadii(d)
-    return rx > 0 && ry > 0 ? { cx: d.sx, cy: d.sy, rx, ry } : null
+    const e = draftEllipseOf(d)
+    return e.rx > 0 && e.ry > 0 ? e : null
   })
   const polyPreview = computed(() => {
     if (!polyPoints.value.length) return ''

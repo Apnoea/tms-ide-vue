@@ -331,6 +331,11 @@ export function getStencilById(id) {
   return registry.get(id)
 }
 
+/** Имя символа для предупреждений: автор узнаёт его по палитре, а не по id. */
+export function stencilLabelOf(id) {
+  return registry.get(id)?.label || id || 'без имени'
+}
+
 /**
  * Регистрация в рантайме, минуя glob. Нужна при импорте: символы из library/ обязаны
  * быть в реестре ДО parseSvgProject, иначе их ячейки выкинутся как нераспознанные.

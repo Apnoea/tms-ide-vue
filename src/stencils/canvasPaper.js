@@ -6,15 +6,11 @@ import {
   gridRightAngleRouter,
   linkModelProps,
 } from './linkDefaults'
+import { BUS_STENCIL_ID } from '../constants/ids'
+import { CANVAS_GRID } from '../utils/grid'
 
 const GRID_COLOR_ON_LIGHT = '#e2e8f0' // slate-200
 const GRID_COLOR_ON_DARK = '#334155' // slate-700
-/**
- * Шаг сетки холста: к нему снапятся и точки под ячейками, и габарит с портами
- * масштабированного символа (svgInjector.scaledSize).
- */
-export const CANVAS_GRID = 5
-
 /** Фон холста по умолчанию (slate-50). Свой цвет формы — `workspace.formBg`. */
 export const CANVAS_BG_DEFAULT = '#f8fafc'
 
@@ -143,7 +139,7 @@ export function createCanvasPaper({
       // Шина: слот в СЕРЕДИНЕ толщины, поэтому линия заканчивается на границе тела —
       // иначе она и наконечник уходят под тело. Соединение обозначает маркер на
       // занятом слоте (collectBusMarks).
-      if (view?.model?.get?.('tms')?.stencilId === 'cell_bus') {
+      if (view?.model?.get?.('tms')?.stencilId === BUS_STENCIL_ID) {
         return connectionPoints.bbox.apply(this, arguments)
       }
       return connectionPoints.anchor.apply(this, arguments)

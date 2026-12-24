@@ -34,7 +34,7 @@ export function installErrorReport(app, { toast, target = window, now = () => Da
       severity: 'error',
       summary: 'Что-то пошло не так',
       detail:
-        `Действие могло не выполниться. Если повторяется — выгрузи проект в .zip и ` +
+        `Действие могло не выполниться. Если повторяется — сохрани проект в .zip и ` +
         `перезагрузи IDE. Текст ошибки: ${text}`,
     })
   }

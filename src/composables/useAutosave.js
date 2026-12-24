@@ -10,12 +10,11 @@ import { parseTagList } from '../services/tagList'
 import { useWorkspaceStore } from '../stores/useWorkspaceStore'
 import { useProjectStore } from '../stores/useProjectStore'
 import { useCanvas } from './useCanvas'
-import { TAG_LIST_HANDLE_KEY, TAG_SOURCE_KEY, rememberTagSource } from './useTagList'
+import { TAG_LIST_HANDLE_KEY, TAG_SOURCE_KEY, TAGS_KEY, rememberTagSource } from './useTagList'
 
 // Граф каждой формы — отдельным ключом: autosave переписывает только активную. Мета —
 // порядок форм и активная, теги — сырой tag-list.
 const META_KEY = 'project:meta'
-const TAGS_KEY = 'project:tags'
 const formKey = (id) => `project:form:${id}`
 // Корзина удалённых форм: удаление не откатывается Ctrl+Z (проектные операции вне
 // графового undo), а граф формы — часы работы. Записи в IDB — возврат переживает

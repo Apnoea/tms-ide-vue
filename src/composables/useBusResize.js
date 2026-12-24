@@ -11,6 +11,7 @@ import {
 } from '../stencils/busCell'
 import { snapToGrid } from '../utils/grid'
 import { useCanvas } from './useCanvas'
+import { BUS_STENCIL_ID } from '../constants/ids'
 
 /**
  * Ресайз шины: drag edge-хэндла меняет ширину, порты пересчитываются под новую
@@ -38,7 +39,7 @@ export function useBusResize({ scheduleSnapshot }) {
     const graph = canvas.graphRef.value
     if (!modelId || !graph) return
     const cell = graph.getCell(modelId)
-    if (!cell || cell.get('tms')?.stencilId !== 'cell_bus') return
+    if (!cell || cell.get('tms')?.stencilId !== BUS_STENCIL_ID) return
     if (cell.get('tms')?.locked) return // замок: ресайз запрещён (хэндлы скрыты CSS)
     evt.stopPropagation()
     evt.preventDefault()

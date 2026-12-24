@@ -4,7 +4,7 @@ import { dia } from '@joint/core'
 import { TMSStencil, tmsNamespace } from '../stencils/tmsStencil'
 import { computeBusPorts } from '../stencils/busCell'
 import { getStencilById } from '../stencils/registry'
-import { snapToGrid } from '../utils/grid'
+import { CANVAS_GRID, snapToGrid } from '../utils/grid'
 import { useCanvas } from './useCanvas'
 import { useBusSnap } from './useBusSnap'
 
@@ -71,7 +71,7 @@ describe('useBusSnap', () => {
     expect(pos.y + size.height / 2).toBe(210) // центр на линии шины
     // Вдоль шины — снап курсора к сетке: ожидание считаем из ФАКТИЧЕСКОЙ ширины
     // символа (габариты встроенных символов меняются при пересохранении, хардкод хрупок).
-    expect(pos.x).toBe(snapToGrid(143 - size.width / 2, 10))
+    expect(pos.x).toBe(snapToGrid(143 - size.width / 2, CANVAS_GRID))
     expect(cell.get('tms').busId).toBe(bus.id)
     expect(cell.get('z')).toBeGreaterThan(bus.get('z'))
     // Проводов не появляется: символ на шине не соединяется, он на ней лежит.
@@ -185,7 +185,7 @@ describe('useBusSnap', () => {
     const stencil = getStencilById('cell_qr')
     expect(snap.busSnapPreview.value).toEqual({
       angle: 0,
-      cx: snapToGrid(143 - stencil.width / 2, 10) + stencil.width / 2,
+      cx: snapToGrid(143 - stencil.width / 2, CANVAS_GRID) + stencil.width / 2,
       cy: 210,
     })
     expect(stencil.height).toBeGreaterThan(0)

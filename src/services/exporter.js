@@ -1,4 +1,4 @@
-import { getStencilById } from '../stencils/registry'
+import { getStencilById, stencilLabelOf } from '../stencils/registry'
 import { instantiate } from '../stencils/parser'
 import { contentTransform, contentScales } from '../stencils/svgInjector'
 import { isShapeCell } from '../stencils/shapeElement'
@@ -33,6 +33,7 @@ import {
   stencilQualityTags,
 } from '../constants/quality'
 import {
+  BUS_STENCIL_ID,
   outerKey,
   wireKey,
   ATTR_BACKGROUND,
@@ -57,6 +58,7 @@ import { SVG_NS, escapeAttr, parseSvgRoot } from '../utils/xml'
 import { getCellTagsFromTms } from '../utils/cellSearch'
 import { boolSourceTags } from '../utils/boolSource'
 import { nplural } from '../utils/plural'
+import { portPointAt } from '../utils/portGeom'
 
 /**
  * Короткий id из UUID: первый сегмент, при коллизии добираются следующие (две ячейки
@@ -99,39 +101,23 @@ function endMarkSvg(kind, end, ref, width, color) {
 
 /**
  * Абсолютная позиция конца линка: привязка (`{ id, port }` / `{ id }`) либо свободная
- * точка (`{ x, y }`).
+ * точка (`{ x, y }`). Точка порта — общей формулой с учётом поворота (portGeom); конец
+ * без порта и неизвестный порт — центр ячейки. null — битая ячейка без позиции/размера:
+ * линк пропустим, экспорт не роняем.
  */
 function getEndpointPos(end, graph, warnings) {
   if (!end?.id) return endPoint(end)
   const cell = graph.getCell(end.id)
   if (!cell) return null
-
-  const pos = cell.get('position')
-  if (!pos) return null // битая ячейка без позиции — линк пропустим (не роняем экспорт)
-
-  if (end.port) {
-    const ports = cell.get('ports')?.items || []
-    const port = ports.find((p) => p.id === end.port)
-    if (port) {
-      return {
-        x: pos.x + (port.args?.x ?? 0),
-        y: pos.y + (port.args?.y ?? 0),
-      }
-    }
+  if (end.port && !(cell.get('ports')?.items || []).some((p) => p.id === end.port)) {
     // Порт не найден (рассинхрон после ресайза шины) — центр ячейки + предупреждение:
     // тихий сдвиг провода заметить трудно.
-    const label = stencilLabel(cell.get('tms')?.stencilId)
+    const label = stencilLabelOf(cell.get('tms')?.stencilId)
     const msg = `Провод у символа «${label}»: порта «${end.port}» нет — конец провода в центре символа`
     console.warn(`[Export] ${msg}`)
     warnings?.push(msg)
   }
-  // fallback: центр ячейки
-  const size = cell.get('size')
-  if (!size) return null
-  return {
-    x: pos.x + size.width / 2,
-    y: pos.y + size.height / 2,
-  }
+  return portPointAt(cell, end.port)
 }
 
 /**
@@ -192,11 +178,6 @@ function growBounds(b, x1, y1, x2, y2) {
   b.maxY = Math.max(b.maxY, y2)
 }
 
-/** Имя символа для предупреждений: автор узнаёт его по палитре, а не по id. */
-function stencilLabel(stencilId) {
-  return getStencilById(stencilId)?.label || stencilId || 'без имени'
-}
-
 function warn(ctx, msg) {
   ctx.warnings.push(msg)
   console.warn(`[Exporter] ${msg}`)
@@ -255,7 +236,7 @@ function stencilCellExport(ctx, cell, tms, stencil) {
   // это клон разобранного `shape.svg` (DOM). Оба вида сериализуются в renderSvg.
   let cellSvg
   let cellSvgRoot = null
-  if (tms.stencilId === 'cell_bus') {
+  if (tms.stencilId === BUS_STENCIL_ID) {
     // Маркеры занятых слотов — тем же сборщиком, что рисует холст (busCell).
     cellSvg = buildBusExportSvg(
       size.width,
@@ -561,7 +542,7 @@ function warnRowsWithoutBounds(ctx, src) {
   if (empty) {
     warn(
       ctx,
-      `${src.stencilId ? `Символ «${stencilLabel(src.stencilId)}»` : 'Провод'}: у тега «${vs.tag}» ` +
+      `${src.stencilId ? `Символ «${stencilLabelOf(src.stencilId)}»` : 'Провод'}: у тега «${vs.tag}» ` +
         `${nplural(empty, 'строка', 'строки', 'строк')} без порогов — в анимацию не попадут`
     )
   }

@@ -286,7 +286,7 @@ export function useProjectArchive(ctx) {
       applyActiveForm()
       notify.error(
         'Проект не сохранён',
-        'Браузер отклонил запись. Проект открыт, но после перезагрузки откроется прежний — выгрузи этот в .zip, чтобы не потерять'
+        'Браузер отклонил запись. Проект открыт, но после перезагрузки откроется прежний — сохрани этот в .zip, чтобы не потерять'
       )
       // Наборы к этому моменту уже поставлены — о них надо сказать и здесь.
       reportProjectPresets(presetReport, drawingReset)
@@ -514,11 +514,11 @@ export function useProjectArchive(ctx) {
           nplural(stencils.length, 'символ', 'символа', 'символов')
       )
       if (exportWarnings.length) {
-        notify.warn('Экспорт с предупреждениями', summarizeWarnings(exportWarnings))
+        notify.warn('Сохранено с предупреждениями', summarizeWarnings(exportWarnings))
       }
     } catch (e) {
       console.error('[Export] Ошибка экспорта проекта:', e)
-      notify.error('Ошибка экспорта проекта', e.message || String(e))
+      notify.error('Проект не сохранён', e.message || String(e))
     } finally {
       // Исходная форма возвращается в finally: при ошибке посреди прогона холст не
       // должен остаться на чужой. graph/paper читаются заново — могли занулиться на

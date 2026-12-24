@@ -9,7 +9,42 @@ import {
   canFlipShapes,
   takesStateFill,
   shapeTouchesRect,
+  ellipseFromDrag,
 } from './shapeSvg'
+
+// Один жест эллипса на холсте и в редакторе: от угла до угла, Shift — круг у угла старта.
+describe('ellipseFromDrag', () => {
+  it('эллипс вписан в рамку протяжки в любую сторону', () => {
+    expect(ellipseFromDrag({ x: 10, y: 10 }, { x: 50, y: 30 })).toEqual({
+      cx: 30,
+      cy: 20,
+      rx: 20,
+      ry: 10,
+    })
+    expect(ellipseFromDrag({ x: 50, y: 30 }, { x: 10, y: 10 })).toEqual({
+      cx: 30,
+      cy: 20,
+      rx: 20,
+      ry: 10,
+    })
+  })
+
+  it('Shift — круг по меньшей стороне, прижатый к углу старта', () => {
+    expect(ellipseFromDrag({ x: 10, y: 10 }, { x: 50, y: 30 }, true)).toEqual({
+      cx: 20,
+      cy: 20,
+      rx: 10,
+      ry: 10,
+    })
+    // Тянем влево-вверх: круг уходит от старта в ту же сторону.
+    expect(ellipseFromDrag({ x: 50, y: 30 }, { x: 10, y: 10 }, true)).toEqual({
+      cx: 40,
+      cy: 20,
+      rx: 10,
+      ry: 10,
+    })
+  })
+})
 
 // Касание ЛИНИИ, а не площади: рамка внутри пустой фигуры её не задевает.
 describe('shapeTouchesRect', () => {

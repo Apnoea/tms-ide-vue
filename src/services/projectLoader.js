@@ -2,10 +2,16 @@
 // Опирается на data-tms-meta JSON-атрибут на каждой ячейке (<g>) и проводе (<path>),
 // который пишется в exporter.js. svg-геометрия используется только для transform.
 
-import { getStencilById } from '../stencils/registry'
+import { getStencilById, stencilLabelOf } from '../stencils/registry'
 import { buildPortItems } from '../stencils/svgInjector'
 import { endPoint, isFreeEnd, linkModelProps, normalizeLinkZ } from '../stencils/linkDefaults'
-import { ATTR_BACKGROUND, ATTR_META, CELL_META_FIELDS, LINK_META_FIELDS } from '../constants/ids'
+import {
+  BUS_STENCIL_ID,
+  ATTR_BACKGROUND,
+  ATTR_META,
+  CELL_META_FIELDS,
+  LINK_META_FIELDS,
+} from '../constants/ids'
 import { cssColor } from '../constants/animation'
 import { sanitizeShape } from '../stencils/shapeElement'
 import { isBackgroundZ, BACKGROUND_Z_BOUNDS } from '../utils/zOrder'
@@ -53,11 +59,6 @@ const TRANSLATE_RE = /translate\s*\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)\s*\)/
 function translateOf(g) {
   const m = (g.getAttribute('transform') || '').match(TRANSLATE_RE)
   return m ? { x: parseFloat(m[1]), y: parseFloat(m[2]) } : null
-}
-
-/** Имя символа для предупреждений: автор узнаёт его по палитре, а не по id ячейки. */
-function stencilLabel(stencilId) {
-  return getStencilById(stencilId)?.label || stencilId || 'без имени'
 }
 
 /** Угол из чужого архива → 0..359; null — поворота нет или значение мусорное. */
@@ -196,7 +197,7 @@ function parseStencilCell(ctx, g, meta) {
   // transform="translate(X,Y)" — координаты на холсте
   const pos = translateOf(g)
   if (!pos) {
-    ctx.errors.push(`Символ «${stencilLabel(meta.stencilId)}» без положения на форме пропущен`)
+    ctx.errors.push(`Символ «${stencilLabelOf(meta.stencilId)}» без положения на форме пропущен`)
     return
   }
   ctx.stencilIds.add(meta.stencilId)
@@ -230,7 +231,7 @@ function parseStencilCell(ctx, g, meta) {
   if (Number.isFinite(z)) cellJson.z = Math.max(0, z)
   ctx.cells.push(cellJson)
   ctx.elementIds.add(meta.id)
-  if (meta.stencilId === 'cell_bus') ctx.busIds.add(meta.id)
+  if (meta.stencilId === BUS_STENCIL_ID) ctx.busIds.add(meta.id)
   indexPorts(ctx.portIndex, cellJson, ctx.portByCellPoint)
   ctx.cellPorts.set(meta.id, new Set(portItems.map((it) => it.id)))
   ctx.cellStencil.set(meta.id, meta.stencilId)
@@ -282,7 +283,7 @@ function resolveEnd(ctx, end, fallback) {
   const ownPort = key && end?.id ? ctx.portByCellPoint.get(`${end.id}@${key}`) : null
   const hit = ownPort ? { id: end.id, port: ownPort } : key ? ctx.portIndex.get(key) : null
   if (portMissing) {
-    const label = stencilLabel(ctx.cellStencil.get(end.id))
+    const label = stencilLabelOf(ctx.cellStencil.get(end.id))
     ctx.errors.push(
       `Провод у символа «${label}»: порта «${wanted}» больше нет — ` +
         (hit
@@ -314,7 +315,7 @@ function dropMissingBusLinks(ctx) {
     if (!busId || ctx.busIds.has(busId)) continue
     delete cell.tms.busId
     ctx.errors.push(
-      `Символ «${stencilLabel(cell.tms.stencilId)}» был закреплён на шине, которой нет на форме, — закрепление снято`
+      `Символ «${stencilLabelOf(cell.tms.stencilId)}» был закреплён на шине, которой нет на форме, — закрепление снято`
     )
   }
 }

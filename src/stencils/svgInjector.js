@@ -1,16 +1,17 @@
 // Мост «модель JointJS → DOM cellView»: порты, отражение, инъекция SVG символа
 // и переинъекция после fromJSON. Разметку программных символов (bus/node)
 // строит busCell — здесь только выбор нужного билдера.
-import { instantiate } from './parser'
+import { instantiateSvg } from './parser'
 import { getStencilById } from './registry'
 import { TMSStencil } from './tmsStencil'
 import { normalizeLinkZ, snapFreeLinkEnds, syncLinkEndMarkers } from './linkDefaults'
 import { svgEl } from '../utils/xml'
 import { snapToGrid } from '../utils/grid'
 import { portPointAt } from '../utils/portGeom'
-import { CANVAS_GRID } from './canvasPaper'
+import { CANVAS_GRID } from '../utils/grid'
 import { computeBusPorts, buildBusContent } from './busCell'
 import { reinjectAllShapes } from './shapeElement'
+import { BUS_STENCIL_ID } from '../constants/ids'
 
 /**
  * Порты символа не описаны в определении, а вычисляются по размеру экземпляра
@@ -18,7 +19,7 @@ import { reinjectAllShapes } from './shapeElement'
  * держит `useBusResize.syncBusPorts`.
  */
 function hasComputedPorts(stencil) {
-  return stencil?.id === 'cell_bus'
+  return stencil?.id === BUS_STENCIL_ID
 }
 
 /**
@@ -207,13 +208,13 @@ export function injectStencilSvg(cellView, stencil) {
   )
 
   // Шина программная: размер и содержимое задаёт tms, а не shape.svg.
-  if (stencil.id === 'cell_bus') {
+  if (stencil.id === BUS_STENCIL_ID) {
     for (const el of buildBusContent(cellView)) target.appendChild(el)
   } else {
     const tms = cellView.model.get('tms') || {}
-    const cellId = cellView.model.id
-    // Клон разобранного шаблона (parser.instantiate): узлы сразу переезжают в DOM.
-    const { root } = instantiate(stencil, cellId, tms.slots || {}, tms.params || {})
+    // Клон разобранного шаблона: узлы сразу переезжают в DOM. Только разметка —
+    // карточки анимаций холсту не нужны (их собирает выгрузка через `instantiate`).
+    const root = instantiateSvg(stencil, cellView.model.id, tms.params || {})
     if (!root) return false
     for (const child of Array.from(root.children)) {
       target.appendChild(child)
@@ -270,7 +271,7 @@ export function contentScales(stencil) {
   // Шина (слоты по ширине) и подпись (габарит по тексту) рисуются от фактического
   // размера. Карточки значения здесь нет: она рисуется в координатах определения и
   // масштабируется как обычный символ.
-  return stencil.id !== 'cell_bus' && !stencil.minWidth
+  return stencil.id !== BUS_STENCIL_ID && !stencil.minWidth
 }
 
 /**

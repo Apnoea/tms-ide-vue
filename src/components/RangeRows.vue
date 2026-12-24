@@ -12,6 +12,7 @@ import { computed } from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import ColorField from './ColorField.vue'
+import PreviewEye from './PreviewEye.vue'
 import { rangeRowColor, RANGE_COLOR_PRESETS } from '../constants/animation'
 import { rangeBarSegments } from '../utils/rangeBar'
 
@@ -71,23 +72,14 @@ const boundText = (v, sign) => (v === null || v === undefined ? sign : String(v)
       <div class="space-y-1">
         <div v-for="(r, idx) in ranges" :key="idx" class="flex items-center gap-1.5">
           <!-- Глаз — превью зоны на столе, как у строки состояния; повторный клик снимает. -->
-          <button
+          <PreviewEye
             v-if="previewable"
-            type="button"
-            v-tooltip.top="
-              previewIndex === idx ? 'Убрать превью зоны' : 'Показать символ в этой зоне'
-            "
+            :active="previewIndex === idx"
+            show-tip="Показать символ в этой зоне"
+            hide-tip="Убрать превью зоны"
             :data-zone-preview="idx"
-            class="flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded transition-colors"
-            :class="
-              previewIndex === idx
-                ? 'bg-primary-50 text-primary-600'
-                : 'text-surface-300 hover:text-surface-600'
-            "
-            @click="$emit('preview', previewIndex === idx ? null : idx)"
-          >
-            <i class="pi pi-eye text-xs!" />
-          </button>
+            @toggle="$emit('preview', previewIndex === idx ? null : idx)"
+          />
           <!-- Цвет ПЕРВЫМ (после глаза превью): он метка строки, а не настройка в конце —
                взгляд связывает его с числами. Границы по содержимому (пять знаков),
                удаление справа. -->

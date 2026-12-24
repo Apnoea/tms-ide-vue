@@ -16,6 +16,7 @@ import {
   canFlipShapes,
   scaleShape,
   shapeTouchesRect,
+  dedupeAdjacent,
 } from '../utils/shapeSvg'
 import { TMSShape } from './tmsStencil'
 import { cssColor } from '../constants/animation'
@@ -24,21 +25,6 @@ import { svgEl, parseSvgRoot } from '../utils/xml'
 
 /** Якорь роста подписи: от какого края текст растёт при правке. Отсутствие = центр. */
 const TEXT_ALIGNS = ['left', 'center', 'right']
-
-/**
- * Подряд идущие совпадающие вершины ломаной — мусор: у них общая ручка, тянется одна,
- * и фигура «раздваивается». Приходят с завершающего двойного клика (два pointerdown в
- * одной точке) и из архивов.
- */
-export function dedupeAdjacent(points) {
-  const out = []
-  for (const [x, y] of points || []) {
-    const prev = out[out.length - 1]
-    if (prev && prev[0] === x && prev[1] === y) continue
-    out.push([x, y])
-  }
-  return out
-}
 
 /** Отличает фигуру от ячейки-символа: у символа в `tms` есть `stencilId`. */
 export function isShapeCell(cell) {
@@ -306,13 +292,6 @@ export function shapeTypeLabel(shape) {
 }
 
 /**
- * Правка вида/содержимого фигуры (инспектор). Габарит пересчитывается каждый раз: у
- * подписи он зависит от текста и шрифта, иначе hit-area разойдётся с рисунком.
- *
- * @param {string[]} cellIds — правим пачкой: инспектор работает и на мультивыделении
- * @returns {number} сколько фигур изменено
- */
-/**
  * Можно ли повернуть / отразить фигуру — те же предикаты, что в редакторе символов: у
  * круга и квадрата поворот, у прямоугольника и ортогональной линии отражение ничего не
  * меняют. ПОДПИСЬ — исключение: её глифы горизонтальны, поэтому вращает её `angle`
@@ -384,6 +363,13 @@ export function flipShapeCells(graph, paper, cellIds, axis) {
   )
 }
 
+/**
+ * Правка вида/содержимого фигуры (инспектор). Габарит пересчитывается каждый раз: у
+ * подписи он зависит от текста и шрифта, иначе hit-area разойдётся с рисунком.
+ *
+ * @param {string[]} cellIds — правим пачкой: инспектор работает и на мультивыделении
+ * @returns {number} сколько фигур изменено
+ */
 export function applyShapePatch(graph, paper, cellIds, patch) {
   if (!graph) return 0
   let changed = 0

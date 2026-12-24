@@ -6,7 +6,7 @@ import { dia, routers, connectors, linkTools, g } from '@joint/core'
 import { BUS_STENCIL_ID, LINK_META_FIELDS } from '../constants/ids'
 import { RANGE_FILL_CLASS, cssColor } from '../constants/animation'
 import { svgEl } from '../utils/xml'
-import { snapToGrid } from '../utils/grid'
+import { CANVAS_GRID, snapToGrid } from '../utils/grid'
 import { WIRE_ROUTE_STRAIGHT } from '../constants/wire'
 
 const { Directions } = routers.rightAngle
@@ -133,7 +133,7 @@ export function rightAngleDirections(vertices, linkView) {
  * делят координату и снапятся одинаково; концы на портах не двигаются.
  */
 export function gridRightAngleRouter(vertices, args, linkView) {
-  const g = linkView?.paper?.options?.gridSize || 10
+  const g = linkView?.paper?.options?.gridSize || CANVAS_GRID
   const route = routers.rightAngle.call(
     this,
     vertices,
@@ -355,46 +355,37 @@ export function insetTowards(point, ref, dist) {
 }
 
 /**
- * Коннектор провода: `jumpover` (мостики на пересечениях) плюс укорочение пути на
- * `arrowInset` у концов с наконечником. Режет готовые точки пути, а не точку
- * соединения, поэтому работает и для свободного конца — `connectionPoint` JointJS для
- * него не вызывает. Регистрируется под именем `jumpover` в `connectorNamespace`: формы
- * несут это имя в graphJson.
+ * Коннектор провода поверх базового коннектора JointJS: укорочение пути на `arrowInset`
+ * у концов с наконечником. Режет готовые точки пути, а не точку соединения, поэтому
+ * работает и для свободного конца — `connectionPoint` JointJS для него не вызывает.
  *
  * Сигнатура — коннектора JointJS: `this` = linkView.
  */
-export function arrowInsetJumpover(sourcePoint, targetPoint, route, args, linkView) {
-  const points = route || []
-  const { start, end } = arrowInsetEnds(
-    sourcePoint,
-    targetPoint,
-    points,
-    linkView?.model?.get?.('tms')
-  )
-  return connectors.jumpover.call(
-    this,
-    new g.Point(start),
-    new g.Point(end),
-    points,
-    args,
-    linkView
-  )
+function withArrowInset(base) {
+  return function (sourcePoint, targetPoint, route, args, linkView) {
+    const points = route || []
+    const { start, end } = arrowInsetEnds(
+      sourcePoint,
+      targetPoint,
+      points,
+      linkView?.model?.get?.('tms')
+    )
+    return base.call(this, new g.Point(start), new g.Point(end), points, args, linkView)
+  }
 }
 
 /**
- * Коннектор прямого провода: то же укорочение под наконечник, но без мостиков.
- * Регистрируется под именем `straight` в `connectorNamespace` (см. STRAIGHT_ROUTING).
+ * Провод с мостиками на пересечениях (`jumpover`) и укорочением под наконечник.
+ * Регистрируется под именем `jumpover` в `connectorNamespace`: формы несут это имя в
+ * graphJson.
  */
-export function arrowInsetStraight(sourcePoint, targetPoint, route, args, linkView) {
-  const points = route || []
-  const { start, end } = arrowInsetEnds(
-    sourcePoint,
-    targetPoint,
-    points,
-    linkView?.model?.get?.('tms')
-  )
-  return connectors.straight.call(this, new g.Point(start), new g.Point(end), points, args)
-}
+export const arrowInsetJumpover = withArrowInset(connectors.jumpover)
+
+/**
+ * Прямой провод: то же укорочение под наконечник, но без мостиков. Регистрируется под
+ * именем `straight` в `connectorNamespace` (см. STRAIGHT_ROUTING).
+ */
+export const arrowInsetStraight = withArrowInset(connectors.straight)
 
 /**
  * Концы пути с учётом наконечников (чистая часть arrowInsetJumpover): конец со стрелкой
@@ -588,13 +579,7 @@ const TargetEndpointHandle = linkTools.TargetArrowhead.extend({
 })
 // Ручка излома: дефолтный r=6 ужимаем до размера порта, вид — как у ручек концов.
 const VertexHandle = linkTools.Vertices.VertexHandle.extend({
-  attributes: {
-    r: 3,
-    fill: '#ffffff',
-    stroke: HANDLE_STROKE,
-    'stroke-width': 1,
-    cursor: 'move',
-  },
+  attributes: ENDPOINT_HANDLE_ATTRS,
 })
 
 /**

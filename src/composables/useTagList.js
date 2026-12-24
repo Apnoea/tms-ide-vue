@@ -16,6 +16,9 @@ export const TAG_LIST_HANDLE_KEY = 'tagListHandle'
 /** Ключ источника tag-list (`{ name, at }`) — подсказка кнопки Tag-list после перезагрузки. */
 export const TAG_SOURCE_KEY = 'project:tagsSource'
 
+/** Ключ сырого текста tag-list проекта в IndexedDB (его же пишет автосейв проекта). */
+export const TAGS_KEY = 'project:tags'
+
 const pad2 = (n) => String(n).padStart(2, '0')
 
 /**
@@ -81,7 +84,7 @@ export function useTagList() {
       project.setTags(loaded.parsed)
       await (handle ? idbSet(TAG_LIST_HANDLE_KEY, handle) : idbDel(TAG_LIST_HANDLE_KEY))
       // Сырой текст хранится с проектом: уходит в бандл и переживает reload.
-      const tagsSaved = await idbSet('project:tags', loaded.content)
+      const tagsSaved = await idbSet(TAGS_KEY, loaded.content)
       await rememberTagSource(project, file.name)
       ui.setLastTagListPickerStartIn(handle)
       // taglist.csv уходит в .zip — проект разошёлся с последним экспортом.
@@ -123,20 +126,20 @@ export function useTagList() {
         const parsed = parseTagList(content)
         if (parsed.length === 0) return
         project.setTags(parsed)
-        const prevContent = await idbGet('project:tags')
+        const prevContent = await idbGet(TAGS_KEY)
         const prevSource = await idbGet(TAG_SOURCE_KEY)
         // Синхронизируем IDB со свежим содержимым файла — экспорт берёт taglist
-        // именно из 'project:tags', иначе в архив уйдёт устаревшая версия.
-        await idbSet('project:tags', content)
+        // именно из TAGS_KEY, иначе в архив уйдёт устаревшая версия.
+        await idbSet(TAGS_KEY, content)
         // Время в подсказке — когда пришло ЭТО содержимое: перечитанный на старте тот же
         // файл его не сдвигает, иначе «загружен» всегда показывало бы время запуска.
         if (content !== prevContent || prevSource?.name !== handle.name) {
           await rememberTagSource(project, handle.name)
         }
-      } else if (!(await idbGet('project:tags'))) {
+      } else if (!(await idbGet(TAGS_KEY))) {
         notify.warn(
           'Tag-list требует разрешения',
-          `Нажми «Tag-list» и выбери файл заново, чтобы дать доступ к ${handle.name}`,
+          `Кликни по «Tag-list» и выбери файл заново, чтобы дать доступ к ${handle.name}`,
           TOAST_LIFE.LONG
         )
       }

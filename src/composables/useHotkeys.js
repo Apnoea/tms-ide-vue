@@ -13,6 +13,7 @@ import {
 } from '../utils/viewKeys'
 import { isFreeEnd } from '../stencils/linkDefaults'
 import { DRAW_TOOLS } from '../constants/icons'
+import { CANVAS_GRID } from '../utils/grid'
 
 /**
  * Все горячие клавиши IDE через единый raw-keydown handler на window.
@@ -169,7 +170,7 @@ export function useHotkeys({
     if (arrow) {
       if (inInput || !graph || !paper || busy) return
       if (!canvas.selection.value.some((s) => s.kind === 'cell')) return
-      const step = (event.shiftKey ? 5 : 1) * (paper.options.gridSize || 10)
+      const step = (event.shiftKey ? 5 : 1) * (paper.options.gridSize || CANVAS_GRID)
       return runKey(event, () => nudgeSelection(graph, arrow.x * step, arrow.y * step))
     }
 

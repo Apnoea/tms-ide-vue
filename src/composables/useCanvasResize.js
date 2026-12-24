@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { useCanvas } from './useCanvas'
-import { snapToGrid } from '../utils/grid'
+import { CANVAS_GRID, snapToGrid } from '../utils/grid'
 import { projectToScreen, rotatePoint } from '../utils/paperGeom'
 import { isShapeResizable, resizeShapeCell, moveShapePoint } from '../stencils/shapeElement'
 import {
@@ -205,7 +205,7 @@ export function useCanvasResize({ scheduleSnapshot, dragging, syncBusAttachment 
   function onMove(evt) {
     if (!drag) return
     const paper = canvas.paperRef.value
-    const grid = paper.options.gridSize || 5
+    const grid = paper.options.gridSize || CANVAS_GRID
     const p = paper.clientToLocalPoint(evt.clientX, evt.clientY)
     if (drag.mode === 'scale') {
       const stencil = drag.stencil

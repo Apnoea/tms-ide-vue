@@ -37,7 +37,7 @@ import { useHotkeys } from '../composables/useHotkeys'
 import { useSelectionOverlay } from '../composables/useSelectionOverlay'
 import { usePan } from '../composables/usePan'
 import { useBlurOnPress } from '../composables/useBlurOnPress'
-import { useCanvasZoom, ZOOM_STEP } from '../composables/useCanvasZoom'
+import { useCanvasZoom, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from '../composables/useCanvasZoom'
 import { useCellHighlight } from '../composables/useCellHighlight'
 import { useMultiDrag } from '../composables/useMultiDrag'
 import { useLasso } from '../composables/useLasso'
@@ -63,6 +63,8 @@ import ContextMenuItem from './ContextMenuItem.vue'
 import GlyphIcon from './GlyphIcon.vue'
 import SearchBar from './SearchBar.vue'
 import { requestPersistentStorage } from '../services/idb'
+import { BUS_STENCIL_ID } from '../constants/ids'
+import { CANVAS_GRID } from '../utils/grid'
 
 const project = useProjectStore()
 const ui = useUiStore()
@@ -407,7 +409,7 @@ onMounted(async () => {
   // Закрепление на шине: сдвинули шину — закреплённые символы едут за ней. Выделенные
   // пропускаются (их уже сдвинул multi-drag), `busFollow` гасит реентри.
   graph.on('change:position', (cell, newPos, opt) => {
-    if (opt?.busFollow || cell.get('tms')?.stencilId !== 'cell_bus') return
+    if (opt?.busFollow || cell.get('tms')?.stencilId !== BUS_STENCIL_ID) return
     const prev = cell.previous('position')
     if (!prev) return
     const skip = new Set(canvas.selection.value.filter((i) => i.kind === 'cell').map((i) => i.id))
@@ -417,7 +419,7 @@ onMounted(async () => {
   // Толщина двигает линию шины (её середину), а закреплённые сидят на ней центром —
   // поэтому едут на половину прироста.
   graph.on('change:size', (cell, newSize, opt) => {
-    if (opt?.busFollow || cell.get('tms')?.stencilId !== 'cell_bus') return
+    if (opt?.busFollow || cell.get('tms')?.stencilId !== BUS_STENCIL_ID) return
     const prev = cell.previous('size')
     if (!prev) return
     const dy = Math.round(newSize.height / 2) - Math.round(prev.height / 2)
@@ -426,7 +428,7 @@ onMounted(async () => {
 
   // Шину удалили — снимаем закрепление, иначе символы привязаны к пустоте.
   graph.on('remove', (cell) => {
-    if (cell.get?.('tms')?.stencilId === 'cell_bus') releaseBus(cell)
+    if (cell.get?.('tms')?.stencilId === BUS_STENCIL_ID) releaseBus(cell)
   })
 
   // Отпустили символ: лёг на шину — закрепляем, увели с неё — закрепление снимаем.
@@ -490,7 +492,7 @@ onMounted(async () => {
   graph.on('change:vertices', (link, vertices, opt) => {
     if (opt?.vertexSnap) return
     if (paper && vertices?.length) {
-      const g = paper.options.gridSize || 10
+      const g = paper.options.gridSize || CANVAS_GRID
       const snapped = vertices.map((v) => ({
         x: Math.round(v.x / g) * g,
         y: Math.round(v.y / g) * g,
@@ -523,9 +525,9 @@ onMounted(async () => {
     }
     for (const id of ids) {
       const bus = id ? graph.getCell(id) : null
-      if (bus?.get('tms')?.stencilId !== 'cell_bus') continue
+      if (bus?.get('tms')?.stencilId !== BUS_STENCIL_ID) continue
       const view = paper.findViewByModel(bus)
-      const stencil = getStencilById('cell_bus')
+      const stencil = getStencilById(BUS_STENCIL_ID)
       if (view && stencil) injectStencilSvg(view, stencil)
     }
   }
@@ -889,7 +891,7 @@ function onCanvasMouseLeave() {
             text
             size="small"
             class="tms-icon-btn"
-            :disabled="zoomPercent <= 20"
+            :disabled="zoomPercent <= MIN_ZOOM * 100"
             @click="zoomByStep(1 / ZOOM_STEP)"
           />
           <!-- Центр группы — текущий масштаб, клик вписывает в экран. Фикс-ширина,
@@ -910,7 +912,7 @@ function onCanvasMouseLeave() {
             text
             size="small"
             class="tms-icon-btn"
-            :disabled="zoomPercent >= 400"
+            :disabled="zoomPercent >= MAX_ZOOM * 100"
             @click="zoomByStep(ZOOM_STEP)"
           />
         </div>
@@ -1106,8 +1108,9 @@ function onCanvasMouseLeave() {
         ></div>
       </template>
 
-      <!-- Превью рисуемой фигуры (координаты в container-px, как у лассо). Рамка для
-           прямоугольника/эллипса, линия и ломаная — своими примитивами. -->
+      <!-- Превью рисуемой фигуры (координаты в container-px, как у лассо). Прямоугольник
+           и эллипс — сами собой (у эллипса с Shift — итоговый круг), линия и ломаная —
+           своими примитивами. -->
       <svg
         v-if="drawPreview"
         class="absolute inset-0 pointer-events-none w-full h-full overflow-visible"
@@ -1118,6 +1121,17 @@ function onCanvasMouseLeave() {
           :y="drawPreview.y"
           :width="drawPreview.w"
           :height="drawPreview.h"
+          fill="none"
+          stroke="currentColor"
+          stroke-dasharray="4 3"
+          class="text-primary-500"
+        />
+        <ellipse
+          v-else-if="drawPreview.type === 'ellipse'"
+          :cx="drawPreview.cx"
+          :cy="drawPreview.cy"
+          :rx="drawPreview.rx"
+          :ry="drawPreview.ry"
           fill="none"
           stroke="currentColor"
           stroke-dasharray="4 3"

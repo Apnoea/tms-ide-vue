@@ -304,7 +304,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (forms.has(id)) activeFormId.value = id
   }
 
-  /** Обнулить граф активной формы (для «очистить холст» — только активную). */
+  /** Есть ли форма с таким id (узел дерева без формы — «битый»). */
   function hasForm(id) {
     return forms.has(id)
   }
