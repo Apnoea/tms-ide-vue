@@ -41,7 +41,7 @@ const props = defineProps({
   selectionLeaf: { type: String, default: null },
 })
 
-const emit = defineEmits(['set-tag', 'set-quality', 'reset', 'clear-selection'])
+const emit = defineEmits(['set-tag', 'set-quality', 'reset', 'clear-selection', 'close'])
 
 const query = ref('')
 
@@ -127,7 +127,7 @@ const zoneTip = (zone) =>
 
 /**
  * Качество тега — кнопками, как зоны: хорошее по умолчанию, сомнительное и плохое
- * показывают метки символов (вид задаёт символ, точка — цвет по умолчанию).
+ * показывают значок у символа (точка — цвет значка).
  */
 const qualityOf = (tag) => props.qualities.get(tag) || 'good'
 const QUALITY_OPTIONS = ['good', ...QUALITY_STATUSES]
@@ -137,13 +137,24 @@ const qualityDot = (status) => (status === 'good' ? null : { background: QUALITY
 <template>
   <div class="h-full flex flex-col">
     <!-- Путь — как у инспектора: при выделении список сужен до его тегов, клик по
-         «Симуляция» снимает выделение и возвращает теги всей формы. -->
-    <div class="min-h-14 px-4 border-b border-surface-200 bg-surface-0 flex items-center">
+         «Симуляция» снимает выделение и возвращает теги всей формы. Крестик справа —
+         как у редактора символов: закрывает панель, то есть останавливает симуляцию. -->
+    <div class="min-h-14 px-4 border-b border-surface-200 bg-surface-0 flex items-center gap-2">
       <InspectorHeading
         root="Симуляция"
         :leaf="selectionLeaf"
         back-tip="К тегам всей формы · Esc"
         @back="emit('clear-selection')"
+      />
+      <Button
+        v-tooltip.bottom="'Остановить симуляцию'"
+        icon="pi pi-times"
+        severity="secondary"
+        text
+        size="small"
+        class="tms-icon-btn ml-auto shrink-0"
+        data-test="sim-close"
+        @click="emit('close')"
       />
     </div>
 
@@ -265,8 +276,8 @@ const qualityDot = (status) => (status === 'good' ? null : { background: QUALITY
               z.value === null
                 ? 'cursor-not-allowed border-surface-200 text-surface-600 opacity-40'
                 : zoneActive(t, z)
-                  ? 'border-primary-400 bg-primary-50 text-primary-700'
-                  : 'border-surface-200 text-surface-600 hover:border-surface-400'
+                  ? 'cursor-pointer border-primary-400 bg-primary-50 text-primary-700'
+                  : 'cursor-pointer border-surface-200 text-surface-600 hover:border-surface-400'
             "
             @click="z.value !== null && emit('set-tag', t.tag, z.value)"
           >
@@ -288,7 +299,7 @@ const qualityDot = (status) => (status === 'good' ? null : { background: QUALITY
             :key="q"
             type="button"
             :data-quality="q"
-            class="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] transition-colors"
+            class="flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] transition-colors"
             :class="
               qualityOf(t.tag) === q
                 ? 'border-primary-400 bg-primary-50 text-primary-700'

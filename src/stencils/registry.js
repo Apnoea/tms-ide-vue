@@ -73,6 +73,8 @@ export function validateStencilJson(path, json, svgText) {
     'stateColors',
     'ranges',
     'quality',
+    // Прежние поля вида качества (своя метка и цвета): вид теперь у всех один —
+    // читаются без предупреждения и не используются.
     'qualityMark',
     'qualityColors',
     'static',

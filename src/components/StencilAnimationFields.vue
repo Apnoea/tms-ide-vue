@@ -1,8 +1,8 @@
 <script setup>
 /**
  * «Анимации» в свойствах символа: два сворачиваемых блока состояния (открыт максимум
- * один; оба закрытых = анимации нет), зоны диапазонов и качество сигнала (своя метка и
- * цвета символа, «все положения» при плохом качестве).
+ * один; оба закрытых = анимации нет), зоны диапазонов и качество сигнала (превью статусов
+ * и «все положения» при плохом качестве; значок у всех символов один).
  *
  * Оформлены карточками как в инспекторе холста (StateBlock/RangeBlock): одна настройка
  * с двух сторон — здесь поведение символа, там привязка тега у экземпляра.
@@ -45,8 +45,6 @@ const {
   previewState,
   previewQuality,
   previewZone,
-  effectiveQualityMark,
-  setQualityMark,
   addRange,
   updateRange,
   removeRange,
@@ -57,34 +55,14 @@ const {
 const stateSetLocked = computed(() => meta.locked || !!presetInfo.value)
 
 // ─── Качество сигнала (constants/quality) ───
-// Список показывает метку, которой символ помечается сейчас (`effectiveQualityMark`):
-// своя или по умолчанию — отдельного «Авто» нет.
-const QUALITY_MARK_OPTIONS = [
-  { value: 'badge', label: 'Значок в углу' },
-  { value: 'plate', label: 'Подложка' },
-  { value: 'none', label: 'Без метки' },
-]
+// Вид у всех символов один — значок в правом верхнем углу; здесь только превью статусов
+// и «все положения».
 
 /** Строки статусов: хорошее (обычный вид) и недостоверные — как кнопки симуляции. */
 const QUALITY_ROWS = ['good', ...QUALITY_STATUSES]
 
-/** Цвет метки статуса: свой у символа или по умолчанию. */
-const qualityColor = (status) => meta.qualityColors?.[status] || QUALITY_COLORS[status]
-
-/**
- * Цвет правится живьём, шаг истории — по `change` поля (жест закончен). Цвет, равный
- * умолчанию, не храним: символ остаётся «без своих цветов».
- */
-function setQualityColor(status, color) {
-  const next = { ...meta.qualityColors, [status]: color }
-  if (!color || color === QUALITY_COLORS[status]) delete next[status]
-  meta.qualityColors = Object.keys(next).length ? next : null
-}
-
-function resetQualityColor(status) {
-  setQualityColor(status, null)
-  commit()
-}
+/** Образец значка в строке статуса — тот же знак и цвет, что на схеме. */
+const QUALITY_GLYPHS = { uncertain: '?', bad: '!' }
 
 /** Глаз статуса — превью качества на столе; повторный клик убирает. */
 function togglePreviewQuality(status) {
@@ -375,38 +353,17 @@ function clearStateColor(key, which) {
     </AnimationCard>
 
     <!-- Качество сигнала — свойство символа, а не отдельной анимации, поэтому после
-         всех блоков: метка, её цвета (без своих — по умолчанию) и «все положения» при
-         плохом качестве (только с анимацией состояния: без неё положений нет). -->
+         всех блоков: превью статусов и «все положения» при плохом качестве (только с
+         анимацией состояния: без неё положений нет). Значок у всех символов один. -->
     <AnimationCard
       icon="pi pi-wave-pulse text-rose-500"
       title="Качество сигнала"
-      hint="сомнительное и плохое"
+      hint="значок в углу символа"
     >
       <div class="space-y-2">
-        <div class="flex items-center gap-2">
-          <span
-            v-tooltip.top="
-              'По умолчанию: со своими фигурами качества — без метки, с подписью-значением — подложка, у прочих — значок'
-            "
-            class="w-16 shrink-0 text-surface-700"
-          >
-            Метка
-          </span>
-          <Select
-            :model-value="effectiveQualityMark"
-            :options="QUALITY_MARK_OPTIONS"
-            option-label="label"
-            option-value="value"
-            size="small"
-            class="min-w-0 flex-1"
-            :disabled="meta.locked"
-            @update:model-value="setQualityMark"
-          />
-        </div>
-        <!-- Статусы строками, как состояния: глаз — превью статуса на столе (метка и, у
-             плохого с «всеми положениями», все фигуры), справа цвет метки — пока она есть;
-             крестик возвращает цвет по умолчанию. Хорошее — обычный вид: фигуры качества
-             скрыты, метки нет, поэтому и цвета у строки нет. -->
+        <!-- Статусы строками, как состояния: глаз — превью статуса на столе (значок и, у
+             плохого с «всеми положениями», все фигуры), справа — образец значка.
+             Хорошее — обычный вид: фигуры качества скрыты, значка нет. -->
         <div class="space-y-1.5">
           <div
             v-for="status in QUALITY_ROWS"
@@ -428,28 +385,15 @@ function clearStateColor(key, which) {
             <span class="font-mono text-[11px] text-surface-500">
               {{ status === 'good' ? QUALITY_GOOD_CODE : QUALITY_CODES[status] }}
             </span>
-            <span
-              class="flex justify-center"
-              :class="{ 'pointer-events-none opacity-60': meta.locked }"
-            >
-              <ColorField
-                v-if="status !== 'good' && effectiveQualityMark !== 'none'"
-                :model-value="qualityColor(status)"
-                @update:model-value="(v) => setQualityColor(status, v)"
-                @change="commit"
+            <span class="flex justify-center">
+              <span
+                v-if="QUALITY_GLYPHS[status]"
+                :data-quality-badge="status"
+                class="flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold leading-none text-white"
+                :style="{ background: QUALITY_COLORS[status] }"
               >
-                <template #badge>
-                  <button
-                    v-if="meta.qualityColors?.[status]"
-                    v-tooltip.top="'Вернуть цвет по умолчанию'"
-                    type="button"
-                    class="tms-reset-badge"
-                    @click.stop="resetQualityColor(status)"
-                  >
-                    <i class="pi pi-times" />
-                  </button>
-                </template>
-              </ColorField>
+                {{ QUALITY_GLYPHS[status] }}
+              </span>
             </span>
           </div>
         </div>

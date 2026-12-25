@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
-// Карточка «Качество сигнала» в редакторе символов: метка показана итогом (своя или по
-// умолчанию), без метки цветов нет, крестик возвращает цвет по умолчанию — и символ
-// остаётся без своих цветов; превью зоны.
+// Карточка «Качество сигнала» в редакторе символов: значок у всех символов один (образец
+// в строке статуса), глаза статусов — превью на столе; превью зоны.
 import { describe, it, expect, beforeEach } from 'vitest'
-import { nextTick } from 'vue'
 import { mountWithApp } from '../composables/test-utils'
 import StencilAnimationFields from './StencilAnimationFields.vue'
 import { useStencilEditor } from '../composables/useStencilEditor'
@@ -16,54 +14,17 @@ describe('StencilAnimationFields: качество сигнала', () => {
     editor.reset()
   })
 
-  const swatch = (w, color) => w.findAll(`button[aria-label="Цвет ${color}"]`)
-
-  // «Авто» нет: список показывает метку, которой символ помечается сейчас.
-  it('метка по умолчанию видна итогом: значок, подложка у подписи-значения, без метки у своих фигур', async () => {
+  // Вид у всех символов один: выбора метки и своих цветов нет, в строке статуса —
+  // образец значка (тот же знак и цвет, что на схеме).
+  it('значок один у всех: образцы значка в строках, выбора метки и цветов нет', () => {
     const w = mountWithApp(StencilAnimationFields)
-    const label = () => w.find('.p-select-label').text()
-    expect(label()).toBe('Значок в углу')
-    expect(swatch(w, QUALITY_COLORS.uncertain)).toHaveLength(1)
-    expect(swatch(w, QUALITY_COLORS.bad)).toHaveLength(1)
-    expect(w.findAll('.tms-reset-badge')).toHaveLength(0)
-
-    editor.addShape({ type: 'text', x: 0, y: 10, text: '0', valueText: true })
-    await nextTick()
-    expect(label()).toBe('Подложка')
-    editor.addShape({ type: 'line', x1: 0, y1: 0, x2: 10, y2: 10, quality: 'bad' })
-    await nextTick()
-    expect(label()).toBe('Без метки')
-    expect(swatch(w, QUALITY_COLORS.bad)).toHaveLength(0)
-    expect(editor.meta.qualityMark || '').toBe('')
-  })
-
-  it('выбор метки: своя хранится, совпавшая с умолчанием — нет', () => {
-    editor.setQualityMark('plate')
-    expect(editor.meta.qualityMark).toBe('plate')
-    expect(editor.effectiveQualityMark.value).toBe('plate')
-    editor.setQualityMark('badge')
-    expect(editor.meta.qualityMark).toBe('')
-    expect(editor.effectiveQualityMark.value).toBe('badge')
-    // Тот же выбор — не шаг истории.
-    const before = editor.canUndo.value
-    editor.reset()
-    editor.setQualityMark('badge')
-    expect(editor.canUndo.value).toBe(false)
-    expect(before).toBe(true)
-  })
-
-  it('свой цвет — с крестиком; крестик снимает его шагом истории', async () => {
-    editor.meta.qualityColors = { bad: '#123456' }
-    editor.commit()
-    const w = mountWithApp(StencilAnimationFields)
-    expect(swatch(w, '#123456')).toHaveLength(1)
-    await w.find('.tms-reset-badge').trigger('click')
-    expect(editor.meta.qualityColors).toBe(null)
-    expect(swatch(w, QUALITY_COLORS.bad)).toHaveLength(1)
-    // Сброс — шаг истории: отмена возвращает свой цвет.
-    expect(editor.canUndo.value).toBe(true)
-    editor.undo()
-    expect(editor.meta.qualityColors).toEqual({ bad: '#123456' })
+    const badge = (status) => w.find(`[data-quality-badge="${status}"]`)
+    expect(badge('uncertain').text()).toBe('?')
+    expect(badge('bad').text()).toBe('!')
+    expect(badge('bad').attributes('style')).toContain('background: rgb(225, 29, 72)')
+    expect(w.findAll('[data-quality-badge]')).toHaveLength(2)
+    expect(w.text()).not.toContain('Метка')
+    expect(w.findAll(`button[aria-label="Цвет ${QUALITY_COLORS.bad}"]`)).toHaveLength(0)
   })
 
   // Строки статусов — как строки состояний: глаз включает превью на столе, повторный

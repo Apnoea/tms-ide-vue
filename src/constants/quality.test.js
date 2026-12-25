@@ -3,14 +3,13 @@ import {
   QUALITY_COLORS,
   buildQualityCssRules,
   hasQualityShapes,
-  normalizeQualityColors,
-  qualityColorsOf,
-  qualityMarkOf,
+  qualityMarkSvg,
+  qualityMarksAtSvg,
   qualityMarksSvg,
   qualityMultiBindings,
-  qualityTagsOf,
   shapeQualityShows,
   stencilQualityTags,
+  wireQualityTags,
   worseQuality,
 } from './quality'
 
@@ -21,32 +20,12 @@ it('worseQuality: плохое важнее сомнительного, пуст
   expect(worseQuality('bad', null)).toBe('bad')
 })
 
-describe('вид символа', () => {
-  it('метка: своя у символа, по умолчанию подложка у символа со значением', () => {
-    expect(qualityMarkOf({ slots: [{ key: 'value_text', type: 'Text' }] })).toBe('plate')
-    expect(qualityMarkOf({ slots: [{ key: 'onoff', type: 'Boolean' }] })).toBe('badge')
-    expect(qualityMarkOf({ qualityMark: 'none', slots: [] })).toBe('none')
-    expect(qualityMarkOf({ qualityMark: 'junk', slots: [] })).toBe('badge')
-  })
-
-  it('цвета: свои поверх умолчаний, невалидные отбрасываются', () => {
-    expect(qualityColorsOf({ qualityColors: { bad: '#123', uncertain: 'x' } })).toEqual({
-      uncertain: QUALITY_COLORS.uncertain,
-      bad: '#112233',
-    })
-    expect(qualityColorsOf(null)).toEqual(QUALITY_COLORS)
-    expect(normalizeQualityColors({ bad: 'x' })).toBe(null)
-  })
-
-  it('свои фигуры качества: по разметке или флагу черновика; заменяют метку по умолчанию', () => {
+describe('фигуры качества', () => {
+  it('есть ли свои фигуры: по разметке или флагу черновика', () => {
     const svgText = '<svg><g class="tms-q-show tms-q-show-any"><rect/></g></svg>'
     expect(hasQualityShapes({ svgText })).toBe(true)
     expect(hasQualityShapes({ svgText, qualityShapes: false })).toBe(false)
     expect(hasQualityShapes({ svgText: '<svg><g class="tms-q-showcase"/></svg>' })).toBe(false)
-    expect(qualityMarkOf({ svgText, slots: [] })).toBe('none')
-    // Своя метка автора главнее: фигуры и значок вместе — его выбор.
-    expect(qualityMarkOf({ svgText, qualityMark: 'badge' })).toBe('badge')
-    expect(stencilQualityTags({ slots: { onoff: 'A' } }, { svgText })).toEqual(['A'])
   })
 
   it('фигура качества видна при своём статусе, `any` — при любом недостоверном', () => {
@@ -61,23 +40,21 @@ describe('вид символа', () => {
   })
 })
 
-describe('теги элемента', () => {
-  it('свои: слоты и тег зон без повторов; зависимости не в счёт', () => {
-    expect(qualityTagsOf({ slots: { onoff: 'A', range: 'B', value_text: '' } }, 'B')).toEqual([
-      'A',
-      'B',
-    ])
-    expect(qualityTagsOf({ boolSource: { groups: [['DEP']] } }, null)).toEqual([])
-    expect(qualityTagsOf(null, 'WIRE.U')).toEqual(['WIRE.U'])
+describe('теги символа', () => {
+  // Вид у всех символов один, поэтому качество есть у любого символа со своими тегами —
+  // в том числе у старых с прежним полем «без метки».
+  it('свои: слоты и тег зон без повторов; зависимости и статичный символ — не в счёт', () => {
+    const tms = { slots: { onoff: 'A', range: 'B', value_text: '' } }
+    expect(stencilQualityTags(tms, { slots: [] }, 'B')).toEqual(['A', 'B'])
+    expect(stencilQualityTags({ boolSource: { groups: [['DEP']] } }, { slots: [] })).toEqual([])
+    expect(stencilQualityTags(tms, { qualityMark: 'none' })).toEqual(['A', 'B'])
+    expect(stencilQualityTags(tms, { static: true })).toEqual([])
+    expect(stencilQualityTags(tms, null)).toEqual([])
   })
 
-  it('символ: статичный и «без метки и без всех положений» — тегов нет', () => {
-    const tms = { slots: { onoff: 'A' } }
-    expect(stencilQualityTags(tms, { slots: [] })).toEqual(['A'])
-    expect(stencilQualityTags(tms, { static: true })).toEqual([])
-    expect(stencilQualityTags(tms, { qualityMark: 'none' })).toEqual([])
-    expect(stencilQualityTags(tms, { qualityMark: 'none', quality: true })).toEqual(['A'])
-    expect(stencilQualityTags(tms, null)).toEqual([])
+  it('провод: качество по тегу его цвета', () => {
+    expect(wireQualityTags('BUS.U')).toEqual(['BUS.U'])
+    expect(wireQualityTags(null)).toEqual([])
   })
 
   it('multi: по привязке на статус, условие по качеству тега', () => {
@@ -95,28 +72,50 @@ describe('теги элемента', () => {
 })
 
 describe('разметка и CSS', () => {
-  it('метки: без размера или «без метки» — пусто; подложка помечена для наложения', () => {
-    const colors = QUALITY_COLORS
-    expect(qualityMarksSvg({ width: 0, height: 20, kind: 'badge', colors })).toBe('')
-    expect(qualityMarksSvg({ width: 20, height: 20, kind: 'none', colors })).toBe('')
-    const plate = qualityMarksSvg({ width: 20, height: 20, kind: 'plate', colors })
-    expect(plate.match(/tms-q-plate/g)).toHaveLength(2)
-    expect(plate).toContain(`fill="${QUALITY_COLORS.bad}"`)
+  it('значки: по одному на статус в правом верхнем углу, цвета общие; без размера — пусто', () => {
+    expect(qualityMarksSvg({ width: 0, height: 20 })).toBe('')
+    const marks = qualityMarksSvg({ width: 20, height: 10 })
+    expect(marks.match(/class="tms-q-mark /g)).toHaveLength(2)
+    expect(marks).toContain(`<circle cx="20" cy="0" r="5" fill="${QUALITY_COLORS.bad}"`)
+    expect(marks).toContain(`fill="${QUALITY_COLORS.uncertain}"`)
   })
 
-  it('CSS: «все положения» по символам, пунктир у плохого, своя линия провода', () => {
-    const rules = buildQualityCssRules({
-      positionStencils: ['cell_qk'],
-      scope: '.sim ',
-      wireLine: (cls) => [`.${cls} .line`],
+  // Символ крутится вокруг центра рамки: значок ставится в ту точку рамки, что после
+  // поворота оказывается правым верхним углом видимого символа, и поворачивается обратно.
+  it('значок при повороте — в видимом правом верхнем углу, знак прямо', () => {
+    const at = (frame) => {
+      const svg = qualityMarkSvg('bad', frame)
+      const [, cx, cy] = svg.match(/<circle cx="([-\d.]+)" cy="([-\d.]+)"/)
+      return { cx: Number(cx), cy: Number(cy), turn: svg.match(/rotate\(([^)]*)\)/)?.[1] ?? null }
+    }
+    expect(at({ width: 20, height: 10 })).toEqual({ cx: 20, cy: 0, turn: null })
+    expect(at({ width: 20, height: 40, angle: 90 })).toEqual({ cx: 0, cy: 0, turn: '-90 0 0' })
+    expect(at({ width: 20, height: 10, angle: 180 })).toEqual({ cx: 0, cy: 10, turn: '-180 0 10' })
+    // 45°: угол описанной рамки ромба — над центром, вне фигуры.
+    expect(at({ width: 20, height: 20, angle: 45 })).toEqual({
+      cx: 10,
+      cy: -10,
+      turn: '-45 10 -10',
     })
+  })
+
+  it('значок провода: в заданной точке, без поворота; без точки — пусто', () => {
+    const marks = qualityMarksAtSvg({ x: 5, y: 7.123 })
+    expect(marks.match(/class="tms-q-mark /g)).toHaveLength(2)
+    expect(marks).toContain('<circle cx="5" cy="7.12"')
+    expect(marks).not.toContain('rotate(')
+    expect(qualityMarksAtSvg(null)).toBe('')
+    expect(qualityMarksAtSvg({ x: NaN, y: 0 })).toBe('')
+  })
+
+  it('CSS: «все положения» по символам, плохое прячет сомнительный значок', () => {
+    const rules = buildQualityCssRules({ positionStencils: ['cell_qk'], scope: '.sim ' })
     expect(rules).toContain(
       '.sim [data-tms-stencil="cell_qk"].animation-q-bad .animation-hidden { display: initial !important; }'
     )
-    expect(rules).toContain('.sim .animation-q-bad .line { stroke-dasharray: 6 4; }')
-    expect(rules.join('\n')).not.toContain('animation-q-uncertain .line')
     expect(rules).toContain('.sim .animation-q-bad > .tms-q-mark-uncertain { display: none; }')
-    expect(rules).toContain('.sim .tms-q-plate { mix-blend-mode: multiply; }')
+    // Пунктира проводов и подложки больше нет.
+    expect(rules.join('\n')).not.toMatch(/stroke-dasharray|tms-q-plate/)
   })
 
   it('CSS: фигуры качества скрыты, статус показывает свои и «при любом»', () => {

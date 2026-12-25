@@ -98,12 +98,19 @@ function setup() {
   )
   make('b1', `<g id="${key(BOOL_ID, 'b1', '.true')}"/>`)
   make('w1', '')
-  const paper = { findViewByModel: (cell) => ({ el: els.get(cell.id) }) }
+  // Линия провода (0,0)→(10,0): середина — (5,0).
+  const wireLine = { length: () => 10, pointAtLength: (l) => ({ x: l, y: 0 }) }
+  const paper = {
+    findViewByModel: (cell) => ({
+      el: els.get(cell.id),
+      ...(cell.isLink() ? { getConnection: () => wireLine } : {}),
+    }),
+  }
   useCanvas().setCanvasRefs(graph, paper)
 
   const byId = (cellId, stencilId, suffix) =>
     els.get(cellId).querySelector(`[id="${key(stencilId, cellId, suffix)}"]`)
-  return { els, byId }
+  return { els, byId, wireLine }
 }
 
 // Прогоном владеет холст: инспектор и панель значений только читают его состояние, а
@@ -185,9 +192,10 @@ describe('useSimulation: такт', () => {
     expect(byId('v1', VALUE_ID, '.off').classList.contains(CLASS_HIDDEN)).toBe(true)
   })
 
-  // Качество — как в выгрузке: класс статуса и метки по СВОИМ тегам элемента, у символа
-  // с флагом при плохом — все положения. На паузе правка видна сразу.
-  it('качество тега: класс статуса, метки, все положения; зависимость не в счёт', () => {
+  // Качество — как в выгрузке: класс статуса и метки по СВОИМ тегам элемента (у провода —
+  // по тегу цвета), у символа с флагом при плохом — все положения. На паузе правка видна
+  // сразу.
+  it('качество тега: класс статуса, значки, все положения; провод — значок в середине', () => {
     const { els, byId } = setup()
     const sim = useSimulation()
     sim.setTagValue('B.ONOFF', 0)
@@ -201,13 +209,18 @@ describe('useSimulation: такт', () => {
     expect(b1.querySelectorAll(':scope > .tms-q-mark')).toHaveLength(2)
     // false прятал бы положение «вкл» — при плохом качестве видны все.
     expect(byId('b1', BOOL_ID, '.true').classList.contains(CLASS_HIDDEN)).toBe(false)
-    // Провод: свой тег цвета сомнительный; плохой тег зависимости его не трогает.
+    // Провод — по тегу цвета: класс статуса и значки в середине линии, без пунктира.
     const w1 = els.get('w1')
     expect(w1.classList.contains('animation-q-uncertain')).toBe(true)
-    expect(w1.classList.contains('animation-q-bad')).toBe(false)
-    expect(document.getElementById('tms-sim-css').textContent).toContain(
-      '.tms-simulating .animation-q-bad [joint-selector="line"] { stroke-dasharray: 6 4; }'
-    )
+    const wireMarks = w1.querySelectorAll(':scope > .tms-q-mark')
+    expect(wireMarks).toHaveLength(2)
+    expect(wireMarks[0].querySelector('circle').getAttribute('cx')).toBe('5')
+    expect(wireMarks[0].querySelector('circle').getAttribute('cy')).toBe('0')
+    expect(document.getElementById('tms-sim-css').textContent).not.toContain('stroke-dasharray')
+    // Шаг паузы перерисовывает значки, а не копит их.
+    sim.setTagQuality('T.U', 'bad')
+    expect(w1.querySelectorAll(':scope > .tms-q-mark')).toHaveLength(2)
+    expect(w1.classList.contains('animation-q-bad')).toBe(true)
 
     sim.setTagQuality('B.ONOFF', null)
     expect(b1.classList.contains('animation-q-bad')).toBe(false)
@@ -215,6 +228,44 @@ describe('useSimulation: такт', () => {
     expect(byId('b1', BOOL_ID, '.true').classList.contains(CLASS_HIDDEN)).toBe(true)
 
     sim.stopSimulation()
-    expect(w1.classList.contains('animation-q-uncertain')).toBe(false)
+    expect(b1.classList.contains('animation-q-bad')).toBe(false)
+  })
+
+  // Значок провода — в координатах схемы: перестроили линию (сдвинули символ) — значок
+  // переезжает в её новую середину и на паузе, без нового тика.
+  it('значок провода следует за линией; после остановки не возвращается', () => {
+    // Кадр — на фейковых таймерах: колбэк приходит позже, как в браузере.
+    vi.stubGlobal('requestAnimationFrame', (cb) => setTimeout(cb, 16))
+    vi.stubGlobal('cancelAnimationFrame', (id) => clearTimeout(id))
+    try {
+      const { els, wireLine } = setup()
+      const sim = useSimulation()
+      sim.toggleSimulation()
+      sim.togglePause()
+      sim.setTagQuality('T.U', 'bad')
+      const cx = () => els.get('w1').querySelector('.tms-q-mark circle')?.getAttribute('cx')
+      expect(cx()).toBe('5')
+
+      const b1 = useCanvas().graphRef.value.getCell('b1')
+      wireLine.length = () => 40
+      b1.position(30, 0)
+      b1.position(35, 0) // две правки за кадр — одна перестановка
+      expect(cx()).toBe('5')
+      vi.advanceTimersByTime(20)
+      expect(cx()).toBe('20')
+      expect(els.get('w1').querySelectorAll(':scope > .tms-q-mark')).toHaveLength(2)
+      // Следующий кадр снова доступен.
+      wireLine.length = () => 60
+      b1.position(40, 0)
+      vi.advanceTimersByTime(20)
+      expect(cx()).toBe('30')
+
+      sim.stopSimulation()
+      b1.position(60, 0)
+      vi.advanceTimersByTime(20)
+      expect(els.get('w1').querySelectorAll('.tms-q-mark')).toHaveLength(0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

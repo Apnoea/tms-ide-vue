@@ -17,11 +17,10 @@ import {
   QUALITY_STATUSES,
   buildQualityCssRules,
   qualityClass,
-  qualityColorsOf,
-  qualityMarkOf,
+  qualityMarksAtSvg,
   qualityMarksSvg,
-  qualityTagsOf,
   stencilQualityTags,
+  wireQualityTags,
   worseQuality,
 } from '../constants/quality'
 import { normalizeBoolSource } from '../utils/boolSource'
@@ -88,6 +87,8 @@ let simIntervalId = null
 // Сигнатура набора цветов, под который собран <style>: перекрасив строку во время
 // симуляции, автор требует доинжектить правило.
 let simCssKey = ''
+/** Отписка от правок графа на время прогона (см. `followWireMarks`); null — не следим. */
+let stopFollowingWires = null
 
 /**
  * Симуляция: превью animation-классов по JS-таймеру.
@@ -154,8 +155,9 @@ export function useSimulation({ owner = false } = {}) {
    * говорит, чем тег управляет. Приоритет state → bool → value: тег в нескольких
    * ролях показываем более конкретной. Источники (`states`/`rangeSource`) при этом
    * НАКАПЛИВАЮТСЯ со всех мест привязки — по ним подбирается случайное значение.
-   * `quality` — качество тега что-то меняет на схеме (собственный тег элемента с меткой
-   * или «всеми положениями»); у тега одних зависимостей переключать его незачем.
+   * `quality` — качество тега что-то меняет на схеме (собственный тег символа или тег
+   * цвета провода: значок, «все положения»); у тега одних зависимостей переключать его
+   * незачем.
    */
   const formTags = computed(() => {
     canvas.graphVersion.value // пересобрать после правок схемы
@@ -185,7 +187,7 @@ export function useSimulation({ owner = false } = {}) {
         for (const tag of group) put(tag, 'bool')
       }
       const own = cell.isLink()
-        ? qualityTagsOf(null, vs?.tag)
+        ? wireQualityTags(vs?.tag)
         : stencilQualityTags(tms, stencil, vs?.tag)
       for (const tag of own) withQuality.add(tag)
     }
@@ -261,29 +263,27 @@ export function useSimulation({ owner = false } = {}) {
       scope: '.tms-simulating ',
       strokeExtra,
     }).join('\n')
-    // Качество: тот же генератор, что у exporter; линия провода в живом DOM — линия
-    // JointJS. «Все положения» симуляция показывает сама — не прячет группы (applyStencilState).
-    const qualityCss = buildQualityCssRules({
-      scope: '.tms-simulating ',
-      wireLine: (cls) => [`.${cls} [joint-selector="line"]`],
-    }).join('\n')
+    // Качество: тот же генератор, что у exporter. «Все положения» симуляция показывает
+    // сама — не прячет группы (applyStencilState).
+    const qualityCss = buildQualityCssRules({ scope: '.tms-simulating ' }).join('\n')
     style.textContent = `.tms-simulating .${CLASS_HIDDEN} { display: none !important; }\n${rangeOffCss}\n${stateColorCss}\n${qualityCss}`
     document.head.appendChild(style)
   }
 
   /**
-   * Метки качества символа в живом DOM — та же разметка, что в выгрузке, в координатах
-   * рамки ячейки, поверх рисунка.
+   * Значки качества в живом DOM — та же разметка, что в выгрузке, поверх рисунка: у
+   * символа — в координатах рамки ячейки, у провода — в середине линии (вид провода
+   * координат не сдвигает).
    */
-  function addQualityMarks(root, cell, stencil) {
-    const { width, height } = cell.size()
-    const markup = qualityMarksSvg({
-      width,
-      height,
-      angle: cell.angle(),
-      kind: qualityMarkOf(stencil),
-      colors: qualityColorsOf(stencil),
-    })
+  function addQualityMarks(root, cell, view) {
+    let markup
+    if (cell.isLink()) {
+      const conn = view.getConnection?.()
+      markup = conn?.length ? qualityMarksAtSvg(conn.pointAtLength(conn.length() / 2)) : ''
+    } else {
+      const { width, height } = cell.size()
+      markup = qualityMarksSvg({ width, height, angle: cell.angle() })
+    }
     const parsed = markup ? parseSvgRoot(`<svg xmlns="${SVG_NS}">${markup}</svg>`) : null
     for (const node of [...(parsed?.children || [])])
       root.appendChild(document.importNode(node, true))
@@ -368,9 +368,10 @@ export function useSimulation({ owner = false } = {}) {
       }
 
       const stencil = cell.isLink() ? null : getStencilById(tms.stencilId)
-      // Качество — по собственным тегам, как в выгрузке: худший статус из заданных.
+      // Качество — по собственным тегам символа (у провода — по тегу его цвета), как в
+      // выгрузке: худший статус из заданных.
       const qualityTags = cell.isLink()
-        ? qualityTagsOf(null, vs?.tag)
+        ? wireQualityTags(vs?.tag)
         : stencilQualityTags(tms, stencil, vs?.tag)
       const quality = qualityTags.reduce(
         (worst, tag) => worseQuality(worst, simQualities.value.get(tag) || null),
@@ -378,7 +379,7 @@ export function useSimulation({ owner = false } = {}) {
       )
       if (quality) {
         view.el.classList.add(qualityClass(quality))
-        if (stencil) addQualityMarks(view.el, cell, stencil)
+        addQualityMarks(view.el, cell, view)
       }
       // При плохом качестве символ с флагом показывает все положения.
       const showAll = quality === 'bad' && !!stencil?.quality
@@ -498,6 +499,39 @@ export function useSimulation({ owner = false } = {}) {
     applySimClass(currentTick(state))
   }
 
+  /**
+   * Значок провода стоит в координатах схемы, а не в рамке, поэтому за линией сам не
+   * едет: сдвинули символ — провод перестроился, а значок остался бы на старом месте (на
+   * паузе — до следующей правки). Пока идёт прогон, после правок графа значки проводов
+   * переставляются — не чаще раза за кадр. Paper синхронный: к кадру линии уже
+   * перестроены.
+   */
+  function followWireMarks() {
+    const graph = canvas.graphRef.value
+    if (!graph) return
+    let frame = null
+    const move = () => {
+      frame = null
+      const paper = canvas.paperRef.value
+      for (const link of graph.getLinks()) {
+        const view = paper?.findViewByModel(link)
+        const marks = view?.el?.querySelectorAll(`:scope > .${CLASS_Q_MARK}`)
+        if (!marks?.length) continue
+        for (const mark of marks) mark.remove()
+        addQualityMarks(view.el, link, view)
+      }
+    }
+    const onChange = () => {
+      frame ??= requestAnimationFrame(move)
+    }
+    graph.on('change', onChange)
+    stopFollowingWires = () => {
+      graph.off('change', onChange)
+      if (frame) cancelAnimationFrame(frame)
+      stopFollowingWires = null
+    }
+  }
+
   function startSimulation() {
     if (simulating.value || !canvas.paperRef.value) return
     simCssKey = null // CSS собирается заново на первом тике
@@ -507,11 +541,13 @@ export function useSimulation({ owner = false } = {}) {
     ticks.value = EMPTY_TICKS
     runNextTick()
     simIntervalId = setInterval(runNextTick, SIM_CYCLE_MS)
+    followWireMarks()
   }
 
   function stopSimulation() {
     clearInterval(simIntervalId)
     simIntervalId = null
+    stopFollowingWires?.()
     simulating.value = false
     paused.value = false
     ticks.value = EMPTY_TICKS

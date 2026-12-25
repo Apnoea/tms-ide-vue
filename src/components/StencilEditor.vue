@@ -28,12 +28,7 @@ import { overlayButtonPositions } from '../utils/paperGeom'
 import { isAdditive } from '../utils/viewKeys'
 import { GRID_PERIOD, gridPatternLines, tickInset, rulerTicks } from '../utils/editorRulers'
 import { normalizeStateColor, rangeRowColor } from '../constants/animation'
-import {
-  QUALITY_COLORS,
-  QUALITY_LABELS,
-  qualityMarkSvg,
-  shapeQualityShows,
-} from '../constants/quality'
+import { QUALITY_LABELS, qualityMarkSvg, shapeQualityShows } from '../constants/quality'
 import { zoneLabel } from '../utils/simValues'
 import { DRAW_TOOLS, ROTATE_ICON, STEPPER_PROPS } from '../constants/icons'
 import ContextMenuItem from './ContextMenuItem.vue'
@@ -68,7 +63,6 @@ const {
   previewState,
   previewQuality,
   previewZone,
-  effectiveQualityMark,
   canUndo,
   canRedo,
   snapShapeX,
@@ -221,19 +215,14 @@ const renderShapes = computed(() => {
 })
 
 /**
- * Метка качества на столе — та же разметка, что уходит в выгрузку (constants/quality);
- * вид — тот, что показан в свойствах символа (`effectiveQualityMark`).
+ * Значок качества на столе — та же разметка, что уходит в выгрузку (constants/quality):
+ * один вид у всех символов.
  */
 const qualityPreviewSvg = computed(() => {
   const status = previewQuality.value
-  // Хорошее — обычный вид, метки нет.
+  // Хорошее — обычный вид, значка нет.
   if (!status || status === 'good') return ''
-  return qualityMarkSvg(status, {
-    width: meta.width,
-    height: meta.height,
-    kind: effectiveQualityMark.value,
-    color: meta.qualityColors?.[status] || QUALITY_COLORS[status],
-  })
+  return qualityMarkSvg(status, { width: meta.width, height: meta.height })
 })
 
 /**

@@ -20,13 +20,7 @@ import {
 } from '../constants/ids'
 import { KEEP_COLOR_CLASS, normalizeStateColor } from '../constants/animation'
 import { normalizeDomains } from '../constants/domains'
-import {
-  CLASS_Q_SHOW,
-  QUALITY_MARKS,
-  SHAPE_QUALITIES,
-  normalizeQualityColors,
-  shapeQualityClass,
-} from '../constants/quality'
+import { CLASS_Q_SHOW, SHAPE_QUALITIES, shapeQualityClass } from '../constants/quality'
 import { cleanRangeRows } from './rangeRows'
 import { TEXT_SHAPE_SIZE, normalizeFont } from '../constants/text'
 import {
@@ -465,10 +459,6 @@ export function buildStencilJson(meta, ports, shapes = []) {
   if (meta.noRotate) json.noRotate = true
   if (meta.noFlip) json.noFlip = true
   if (meta.quality) json.quality = true
-  // Качество сигнала: своя метка и цвета — только заданные (иначе — по умолчанию).
-  if (QUALITY_MARKS.includes(meta.qualityMark)) json.qualityMark = meta.qualityMark
-  const qualityColors = normalizeQualityColors(meta.qualityColors)
-  if (qualityColors) json.qualityColors = qualityColors
   if (ports?.length) {
     json.ports = ports.map((p) => ({ name: p.name, x: p.x, y: p.y }))
     // Счётчик выданных имён — часть данных символа: без него правка отдала бы имя

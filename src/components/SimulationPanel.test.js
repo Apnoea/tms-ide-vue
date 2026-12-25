@@ -31,6 +31,9 @@ it('SimulationPanel: заголовок «Симуляция › Символ»,
   expect(w.find('h2').text()).toMatch(/Симуляция\s*›\s*Символ/)
   await w.find('h2 button').trigger('click')
   expect(w.emitted('clear-selection')).toHaveLength(1)
+  // Крестик в той же строке закрывает панель — останавливает симуляцию.
+  await w.find('[data-test="sim-close"]').trigger('click')
+  expect(w.emitted('close')).toHaveLength(1)
 })
 
 // Сброс всех значений — рядом с поиском. Кнопки сброса прячутся `invisible`, а не
@@ -108,6 +111,7 @@ it('SimulationPanel: качество тега — кнопки статусов
   const q = (status) => w.find(`[data-quality="${status}"]`)
   expect(q('bad').attributes('aria-pressed')).toBe('true')
   expect(q('good').attributes('aria-pressed')).toBe('false')
+  expect(q('uncertain').classes()).toContain('cursor-pointer')
   await q('uncertain').trigger('click')
   await q('good').trigger('click')
   expect(w.emitted('set-quality')).toEqual([

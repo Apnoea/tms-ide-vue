@@ -1,13 +1,13 @@
 // Качество сигнала (OPC DA): как элемент схемы показывает недостоверные данные. Вид
-// задаёт символ (редактор символов: метка, цвета, «все положения»), без своих настроек —
-// по умолчанию; он уезжает в `view.svg` (метки + CSS), рантайм только ставит классы по
-// привязкам `source: 'quality'`. Один источник для экспорта и симуляции — иначе превью
-// разошлось бы с выгрузкой.
+// ЕДИНЫЙ для всех символов — значок в правом верхнем углу («?» / «!»), цвета общие;
+// символ задаёт только «все положения» при плохом качестве и, при желании, свои фигуры
+// качества. Провод с цветом от тега — тот же значок в середине линии.
+// Вид уезжает в `view.svg` (значки + CSS), рантайм только ставит классы по привязкам
+// `source: 'quality'`. Один источник для экспорта и симуляции — иначе превью разошлось
+// бы с выгрузкой.
 //
 // Статусы по шкале OPC: 192–255 хорошее (обычный вид), 64–191 сомнительное, 0–63 плохое.
 // Классы — с приставкой `animation-`: её рантайм снимает перед каждым опросом.
-
-import { toHex6 } from './animation'
 
 /** Особые статусы — в порядке важности: плохое перекрывает сомнительное. */
 export const QUALITY_STATUSES = ['uncertain', 'bad']
@@ -26,13 +26,10 @@ export function worseQuality(a, b) {
 }
 
 /**
- * Цвета меток по умолчанию: сомнительное — янтарный, плохое — малиновый (ближе к
- * красному, но не цвет зоны). Серый не берём: он у «обесточено».
+ * Цвета значка — общие для всех символов: сомнительное — янтарный, плохое — красный.
+ * Серый не берём: он у «обесточено».
  */
 export const QUALITY_COLORS = Object.freeze({ uncertain: '#f59e0b', bad: '#e11d48' })
-
-/** Виды метки у символа: значок в углу, подложка во всю рамку, без метки. */
-export const QUALITY_MARKS = ['badge', 'plate', 'none']
 
 /**
  * Привязка фигуры символа к качеству (редактор символов): фигура видна только при своём
@@ -60,52 +57,15 @@ export function hasQualityShapes(stencil) {
 }
 
 /**
- * Метка символа: своя (`qualityMark` в stencil.json) или по умолчанию. Свои фигуры
- * качества — уже метка, стандартной поверх не нужно; иначе у символа с подписью-значением
- * подложка (значение остаётся видно, вся карточка в цвете), у прочих значок.
- */
-export function qualityMarkOf(stencil) {
-  if (QUALITY_MARKS.includes(stencil?.qualityMark)) return stencil.qualityMark
-  if (hasQualityShapes(stencil)) return 'none'
-  return (stencil?.slots || []).some((s) => s.type === 'Text') ? 'plate' : 'badge'
-}
-
-/** Свои цвета символа для stencil.json: только валидные, пусто — null. */
-export function normalizeQualityColors(raw) {
-  if (!raw || typeof raw !== 'object') return null
-  const out = {}
-  for (const status of QUALITY_STATUSES) {
-    const color = toHex6(raw[status])
-    if (color) out[status] = color
-  }
-  return Object.keys(out).length ? out : null
-}
-
-/** Цвета меток символа: свои (`qualityColors`) поверх умолчаний. */
-export function qualityColorsOf(stencil) {
-  return { ...QUALITY_COLORS, ...normalizeQualityColors(stencil?.qualityColors) }
-}
-
-/**
- * Собственные теги элемента, по которым судим о качестве: слоты символа и тег его зон
- * (у провода — тег, что задаёт его цвет). Теги зависимостей (`boolSource`) не в счёт:
- * плохое качество питающего аппарата ничего не говорит о положении этого.
- */
-export function qualityTagsOf(tms, rangeTag = null) {
-  const tags = Object.values(tms?.slots || {}).filter(Boolean)
-  if (rangeTag) tags.push(rangeTag)
-  return [...new Set(tags.map(String))]
-}
-
-/**
- * То же для символа: у статичного (подпись) тегов нет, а символ без метки, без своих
- * фигур качества и без «всех положений» качество показать нечем — привязки только
- * раздули бы выгрузку.
+ * Собственные теги символа, по которым судим о качестве: слоты и тег его зон. Теги
+ * зависимостей (`boolSource`) не в счёт: плохое качество питающего аппарата ничего не
+ * говорит о положении этого. У статичного символа (подпись) тегов нет.
  */
 export function stencilQualityTags(tms, stencil, rangeTag = null) {
   if (!stencil || stencil.static) return []
-  if (qualityMarkOf(stencil) === 'none' && !stencil.quality && !hasQualityShapes(stencil)) return []
-  return qualityTagsOf(tms, rangeTag)
+  const tags = Object.values(tms?.slots || {}).filter(Boolean)
+  if (rangeTag) tags.push(rangeTag)
+  return [...new Set(tags.map(String))]
 }
 
 /** Привязка shape-карточки: качество тега → класс статуса. */
@@ -144,56 +104,96 @@ export function qualityMultiBindings(tag) {
   }))
 }
 
+/**
+ * Теги провода, по которым судим о качестве: тег, что задаёт его цвет (свой или
+ * унаследованный от шины/символа). Нет цвета по тегу — качества у провода нет.
+ */
+export function wireQualityTags(rangeTag) {
+  return rangeTag ? [String(rangeTag)] : []
+}
+
 export const CLASS_Q_MARK = 'tms-q-mark'
 const markClass = (status) => `${CLASS_Q_MARK} ${CLASS_Q_MARK}-${status}`
-// Подложка — поверх рисунка с наложением «умножение»: у карточек значения свой
-// непрозрачный фон во всю рамку, и под ним подложку не было бы видно; умножение красит
-// светлый фон, а тёмный текст оставляет чётким.
-const CLASS_Q_PLATE = 'tms-q-plate'
 
-// Значок: кружок на правом верхнем углу рамки, наполовину снаружи — не закрывает рисунок.
+// Значок: кружок на правом верхнем углу символа, наполовину снаружи — не закрывает рисунок.
 const BADGE_R = 5
 const BADGE_GLYPH = { uncertain: '?', bad: '!' }
 
+const round2 = (v) => Number(v.toFixed(2))
+
 /**
- * Метка одного статуса для рамки символа (`width`×`height`, координаты группы символа).
- * Значок с поворотом символа не крутится: знак остаётся читаемым. `stroke-width="0"`:
- * правила цвета символа красят контуры потомков, и проступило бы кольцо. Редактор
- * символов рисует ей превью статуса — разметка та же, что в выгрузке.
- *
- * @param {string} status
- * @param {{ width: number, height: number, angle?: number, kind: string, color: string }} o
- * @returns {string} SVG-разметка (пусто — метки нет)
+ * Значок статуса в точке (x, y) координат группы. `turn` — поворот вокруг этой точки:
+ * им значок в повёрнутом символе возвращается к горизонтали. `stroke-width="0"`: правила
+ * цвета символа красят контуры потомков, и проступило бы кольцо.
  */
-export function qualityMarkSvg(status, { width, height, angle = 0, kind, color }) {
-  if (kind === 'none' || !(width > 0) || !(height > 0)) return ''
-  if (kind === 'plate') {
-    return (
-      `<rect class="${markClass(status)} ${CLASS_Q_PLATE}" width="${width}" height="${height}" ` +
-      `rx="2" fill="${color}" fill-opacity="0.35" stroke-width="0" pointer-events="none"/>`
-    )
-  }
-  const turn = angle ? ` transform="rotate(${-angle} ${width} 0)"` : ''
+function badgeSvg(status, x, y, turn = 0) {
+  const [px, py] = [round2(x), round2(y)]
+  const rot = turn ? ` transform="rotate(${round2(turn)} ${px} ${py})"` : ''
   return (
-    `<g class="${markClass(status)}" pointer-events="none"${turn}>` +
-    `<circle cx="${width}" cy="0" r="${BADGE_R}" fill="${color}" stroke-width="0"/>` +
-    `<text x="${width}" y="0" font-size="8" font-weight="700" font-family="Arial, sans-serif" ` +
+    `<g class="${markClass(status)}" pointer-events="none"${rot}>` +
+    `<circle cx="${px}" cy="${py}" r="${BADGE_R}" fill="${QUALITY_COLORS[status]}" stroke-width="0"/>` +
+    `<text x="${px}" y="${py}" font-size="8" font-weight="700" font-family="Arial, sans-serif" ` +
     `text-anchor="middle" dominant-baseline="central" fill="#ffffff">${BADGE_GLYPH[status]}</text>` +
     `</g>`
   )
 }
 
 /**
- * Метки всех статусов — скрыты, показывает их CSS по классу статуса на группе. Ставить
- * ПОСЛЕ рисунка символа: и значок, и подложка лежат поверх.
- *
- * @param {{ width: number, height: number, angle?: number, kind: string, colors: object }} o
- * @returns {string} SVG-разметка (пусто — меток нет)
+ * Точка значка в координатах рамки символа: ВИДИМЫЙ правый верхний угол повёрнутого
+ * символа (угол его габарита на схеме), а не угол самой рамки — иначе значок ездил бы по
+ * углам вместе с поворотом. Рамка повёрнута вокруг центра на `angle` (как в выгрузке и в
+ * JointJS), поэтому угол габарита переводим обратно поворотом на −angle.
  */
-export function qualityMarksSvg({ colors, ...frame }) {
-  return QUALITY_STATUSES.map((status) =>
-    qualityMarkSvg(status, { ...frame, color: colors[status] })
-  ).join('')
+function badgeAnchor(width, height, angle) {
+  if (!angle) return { x: width, y: 0 }
+  const rad = (angle * Math.PI) / 180
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  // Габарит повёрнутой рамки и его правый верхний угол относительно центра.
+  const dx = (width * Math.abs(cos) + height * Math.abs(sin)) / 2
+  const dy = -(width * Math.abs(sin) + height * Math.abs(cos)) / 2
+  // Обратно в рамку: поворот на −angle.
+  return {
+    x: width / 2 + dx * cos + dy * sin,
+    y: height / 2 - dx * sin + dy * cos,
+  }
+}
+
+/**
+ * Значок одного статуса для рамки символа (`width`×`height`, координаты группы символа):
+ * в видимом правом верхнем углу и горизонтально при любом повороте символа. Редактор
+ * символов рисует им превью статуса — разметка та же, что в выгрузке.
+ *
+ * @param {string} status
+ * @param {{ width: number, height: number, angle?: number }} frame
+ * @returns {string} SVG-разметка (пусто — рамки нет)
+ */
+export function qualityMarkSvg(status, { width, height, angle = 0 }) {
+  if (!(width > 0) || !(height > 0)) return ''
+  const { x, y } = badgeAnchor(width, height, angle)
+  return badgeSvg(status, x, y, -angle)
+}
+
+/**
+ * Значки всех статусов — скрыты, показывает их CSS по классу статуса на группе. Ставить
+ * ПОСЛЕ рисунка символа: значок лежит поверх.
+ *
+ * @param {{ width: number, height: number, angle?: number }} frame
+ * @returns {string} SVG-разметка (пусто — рамки нет)
+ */
+export function qualityMarksSvg(frame) {
+  return QUALITY_STATUSES.map((status) => qualityMarkSvg(status, frame)).join('')
+}
+
+/**
+ * Значки всех статусов в точке — у провода это середина линии (координаты схемы).
+ *
+ * @param {{ x: number, y: number } | null} point
+ * @returns {string} SVG-разметка (пусто — точки нет)
+ */
+export function qualityMarksAtSvg(point) {
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return ''
+  return QUALITY_STATUSES.map((status) => badgeSvg(status, point.x, point.y)).join('')
 }
 
 /** Пороги статусов подписью: «64–191», «0–63». */
@@ -204,22 +204,15 @@ export const QUALITY_CODES = Object.fromEntries(
 export const QUALITY_GOOD_CODE = '192–255'
 
 /**
- * CSS качества: метки и фигуры качества скрыты, класс статуса на группе показывает свои
- * (плохое прячет сомнительную метку); у символов с флагом `quality` при плохом видны все
- * положения — данные ненадёжны, конкретное положение не утверждаем; провода при плохом —
- * пунктиром.
+ * CSS качества: значки и фигуры качества скрыты, класс статуса на группе показывает свои
+ * (плохое прячет сомнительный значок); у символов с флагом `quality` при плохом видны все
+ * положения — данные ненадёжны, конкретное положение не утверждаем.
  *
  * @param {object} [o]
  * @param {string[]} [o.positionStencils] — id символов с флагом «все положения»
  * @param {string} [o.scope] — приставка селекторов (симуляция)
- * @param {(cls: string) => string[]} [o.wireLine] — селекторы линии провода с классом
- *   статуса `cls`: в выгрузке это `path` с классом, в живом DOM — линия JointJS
  */
-export function buildQualityCssRules({
-  positionStencils = [],
-  scope = '',
-  wireLine = (cls) => [`.${cls}.tms-wire-line`, `.${cls} > .tms-wire-line`],
-} = {}) {
+export function buildQualityCssRules({ positionStencils = [], scope = '' } = {}) {
   const bad = qualityClass('bad')
   const mark = (status) => `${scope}.${qualityClass(status)} > .${CLASS_Q_MARK}-${status}`
   // Фигура качества: при своём статусе и при обоих отмеченных (`any`).
@@ -227,7 +220,6 @@ export function buildQualityCssRules({
     [status, 'any'].map((b) => `${scope}.${qualityClass(status)} .${CLASS_Q_SHOW}-${b}`).join(', ')
   return [
     `${scope}.${CLASS_Q_MARK}, ${scope}.${CLASS_Q_SHOW} { display: none; }`,
-    `${scope}.${CLASS_Q_PLATE} { mix-blend-mode: multiply; }`,
     ...QUALITY_STATUSES.map((status) => `${mark(status)} { display: inline; }`),
     `${scope}.${bad} > .${CLASS_Q_MARK}-uncertain { display: none; }`,
     ...QUALITY_STATUSES.map((status) => `${shows(status)} { display: inline; }`),
@@ -235,8 +227,5 @@ export function buildQualityCssRules({
       (id) =>
         `${scope}[data-tms-stencil="${id}"].${bad} .animation-hidden { display: initial !important; }`
     ),
-    `${wireLine(bad)
-      .map((s) => `${scope}${s}`)
-      .join(', ')} { stroke-dasharray: 6 4; }`,
   ]
 }

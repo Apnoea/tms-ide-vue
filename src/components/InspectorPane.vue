@@ -27,6 +27,7 @@ const {
   setTagQuality,
   clearTagValues,
   selectedTags,
+  stopSimulation,
 } = useSimulation()
 
 // Уход синхронный: без хука Vue держит уходящую панель на время анимации, и две панели
@@ -49,6 +50,7 @@ function leaveNow(_el, done) {
       @set-quality="setTagQuality"
       @reset="clearTagValues"
       @clear-selection="canvas.clearSelection()"
+      @close="stopSimulation"
     />
     <StencilInspector v-else-if="ui.stencilEditorOpen" />
     <CanvasInspector v-else />

@@ -777,9 +777,8 @@ describe('exportProject', () => {
     expect(svgText).not.toContain('tms-q-mark')
   })
 
-  // Символ без метки и без «всех положений» качество показать не может — привязки только
-  // раздули бы выгрузку.
-  it('качество: у любого символа с тегом; «без метки» без всех положений — не учитывается', () => {
+  // Вид у всех символов один: прежнее поле «без метки» больше не действует.
+  it('качество: у любого символа со своим тегом, прежнее «без метки» не действует', () => {
     registerStencil(
       {
         id: 'cell_qnone',
@@ -799,10 +798,10 @@ describe('exportProject', () => {
       ])
       const { animations, svgText } = exportProject(graph)
       expect(qualityTags(animations.animations['animation-cell_qw-a'])).toEqual(['A.ONOFF'])
-      expect(qualityTags(animations.animations['animation-cell_qnone-b'])).toEqual([])
+      expect(qualityTags(animations.animations['animation-cell_qnone-b'])).toEqual(['B.ONOFF'])
       const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml')
       expect(doc.querySelectorAll('[id="animation-cell_qw-a"] > .tms-q-mark')).toHaveLength(2)
-      expect(doc.querySelectorAll('[id="animation-cell_qnone-b"] > .tms-q-mark')).toHaveLength(0)
+      expect(doc.querySelectorAll('[id="animation-cell_qnone-b"] > .tms-q-mark')).toHaveLength(2)
     } finally {
       unregisterStencil('cell_qnone')
     }
@@ -832,7 +831,7 @@ describe('exportProject', () => {
     ])
   })
 
-  it('качество: метки в рамке символа — значок, подложка у карточки значения', () => {
+  it('качество: значок в правом верхнем углу у всех символов, у карточки значения тоже', () => {
     const graph = mockGraph([
       {
         ...mockCell({ id: 'q', stencilId: 'cell_qw', w: 20, h: 40, slots: { onoff: 'Q' } }),
@@ -850,27 +849,25 @@ describe('exportProject', () => {
     const { svgText } = exportProject(graph)
     const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml')
 
-    // Значок на каждый статус — на правом верхнем углу рамки, знак не крутится с символом.
+    // Значок на каждый статус — на видимом правом верхнем углу: у рамки 20×40, повёрнутой
+    // на 90°, это её точка (0,0); знак не крутится с символом.
     const badge = doc.querySelectorAll('[id="animation-cell_qw-q"] > .tms-q-mark')
     expect([...badge].map((m) => m.getAttribute('class'))).toEqual([
       'tms-q-mark tms-q-mark-uncertain',
       'tms-q-mark tms-q-mark-bad',
     ])
-    expect(badge[1].getAttribute('transform')).toBe('rotate(-90 20 0)')
+    expect(badge[1].getAttribute('transform')).toBe('rotate(-90 0 0)')
+    expect(badge[1].querySelector('circle').getAttribute('cx')).toBe('0')
+    expect(badge[1].querySelector('circle').getAttribute('cy')).toBe('0')
     expect(badge[1].querySelector('circle').getAttribute('fill')).toBe('#e11d48')
-    // Подложка карточки значения — последней, поверх её непрозрачного фона (наложение
-    // «умножение» в CSS), во всю рамку.
-    const plate = doc.querySelector('[id="animation-cell_value-v"]').lastElementChild
-    expect(plate.getAttribute('class')).toBe('tms-q-mark tms-q-mark-bad tms-q-plate')
-    expect(svgText).toContain('.tms-q-plate { mix-blend-mode: multiply; }')
-    expect([plate.tagName, plate.getAttribute('width'), plate.getAttribute('height')]).toEqual([
-      'rect',
-      '100',
-      '20',
-    ])
+    // Карточка значения — тем же значком: подложку её цвет занят под алармы.
+    const card = doc.querySelectorAll('[id="animation-cell_value-v"] > g.tms-q-mark')
+    expect(card).toHaveLength(2)
+    expect(card[1].querySelector('circle').getAttribute('cx')).toBe('100')
+    expect(svgText).not.toContain('tms-q-plate')
   })
 
-  it('качество: своя метка и свои цвета символа поверх умолчаний', () => {
+  it('качество: прежние своя метка и цвета символа не действуют — значок и цвета общие', () => {
     registerStencil(
       {
         id: 'cell_qown',
@@ -890,18 +887,18 @@ describe('exportProject', () => {
       ])
       const doc = new DOMParser().parseFromString(exportProject(graph).svgText, 'image/svg+xml')
       const fills = Object.fromEntries(
-        [...doc.querySelectorAll('rect.tms-q-mark')].map((r) => [
-          r.classList.contains('tms-q-mark-bad') ? 'bad' : 'uncertain',
-          r.getAttribute('fill'),
+        [...doc.querySelectorAll('g.tms-q-mark')].map((g) => [
+          g.classList.contains('tms-q-mark-bad') ? 'bad' : 'uncertain',
+          g.querySelector('circle').getAttribute('fill'),
         ])
       )
-      expect(fills).toEqual({ uncertain: '#123456', bad: '#e11d48' })
+      expect(fills).toEqual({ uncertain: '#f59e0b', bad: '#e11d48' })
     } finally {
       unregisterStencil('cell_qown')
     }
   })
 
-  it('качество: провод — по тегу своего цвета, пунктир на линии, CSS формы', () => {
+  it('качество: провод с цветом от тега — значок в середине линии', () => {
     const bus = mockCell({
       id: 'bus',
       stencilId: 'cell_bus',
@@ -912,14 +909,27 @@ describe('exportProject', () => {
     const sym = mockCell({ id: 's', stencilId: 'cell_qw', x: 0, y: 100 })
     const wire = mockLink({ id: 'w1', source: { id: 'bus' }, target: { id: 's' } })
     const { animations, svgText } = exportProject(mockGraph([bus, sym], [wire]))
+    // Тег цвета провод наследует от шины — по нему и качество, у обоих.
     expect(qualityTags(animations.animations['animation-wire-w1'])).toEqual(['BUS.U'])
-    expect(svgText).toMatch(/<path id="animation-wire-w1"[^>]*class="tms-wire-line"/)
+    expect(qualityTags(animations.animations['animation-cell_bus-bus'])).toEqual(['BUS.U'])
+    // id — на группе: правило `.animation-q-bad > .tms-q-mark-bad` достаёт значок.
+    const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml')
+    const group = doc.querySelector('g[id="animation-wire-w1"]')
+    expect(group.querySelector(':scope > path')).not.toBeNull()
+    const marks = group.querySelectorAll(':scope > g.tms-q-mark')
+    expect(marks).toHaveLength(2)
+    expect(marks[0].getAttribute('transform')).toBeNull()
+    const circle = marks[0].querySelector('circle')
+    // Без paper'а провод — прямая между концами: значок ровно посередине.
+    const [x1, y1, x2, y2] = group
+      .querySelector('path')
+      .getAttribute('d')
+      .match(/-?[\d.]+/g)
+    expect(Number(circle.getAttribute('cx'))).toBeCloseTo((Number(x1) + Number(x2)) / 2, 1)
+    expect(Number(circle.getAttribute('cy'))).toBeCloseTo((Number(y1) + Number(y2)) / 2, 1)
+    expect(svgText).not.toContain('tms-wire-line')
     const style = svgText.match(/<style>[\s\S]*<\/style>/)[0]
-    // Пунктир по умолчанию — только у плохого; метки скрыты, класс статуса их показывает.
-    expect(style).toContain(
-      '.animation-q-bad.tms-wire-line, .animation-q-bad > .tms-wire-line { stroke-dasharray: 6 4; }'
-    )
-    expect(style).not.toContain('.animation-q-uncertain.tms-wire-line')
+    expect(style).not.toContain('stroke-dasharray')
     expect(style).toContain('.tms-q-mark, .tms-q-show { display: none; }')
     expect(style).toContain('.animation-q-bad > .tms-q-mark-bad { display: inline; }')
   })
@@ -951,13 +961,13 @@ describe('exportProject', () => {
     })
     afterEach(() => unregisterStencil('cell_qshape'))
 
-    it('свои фигуры вместо стандартной метки: карточки качества есть, меток нет', () => {
+    it('свои фигуры вместе со значком: карточки качества есть, значок общий', () => {
       const graph = mockGraph([
         mockCell({ id: 'c1', stencilId: 'cell_qshape', slots: { onoff: 'T' } }),
       ])
       const { animations, svgText } = exportProject(graph)
       expect(qualityTags(animations.animations['animation-cell_qshape-c1'])).toEqual(['T'])
-      expect(svgText).not.toContain('class="tms-q-mark')
+      expect(svgText).toContain('class="tms-q-mark tms-q-mark-bad"')
       const style = svgText.match(/<style>[\s\S]*<\/style>/)[0]
       expect(style).toContain(
         '.animation-q-bad .tms-q-show-bad, .animation-q-bad .tms-q-show-any { display: inline; }'

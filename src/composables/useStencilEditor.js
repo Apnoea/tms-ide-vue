@@ -32,7 +32,6 @@ import {
 } from '../utils/stencilSvg'
 import { normalizeStateColor } from '../constants/animation'
 import { normalizeDomains } from '../constants/domains'
-import { QUALITY_MARKS, normalizeQualityColors, qualityMarkOf } from '../constants/quality'
 
 export const SHAPE_GRID = 1
 export const PORT_GRID = 5
@@ -80,11 +79,6 @@ export function createStencilEditor() {
     // При плохом качестве сигнала показывать все положения (выключатели): данные не
     // подтверждают конкретное.
     quality: false,
-    // Метка качества символа: '' — по умолчанию (подложка у карточки значения, иначе
-    // значок), 'badge' | 'plate' | 'none' — своя. constants/quality.
-    qualityMark: '',
-    // Свои цвета меток качества поверх умолчаний: { uncertain?, bad? } или null.
-    qualityColors: null,
     stateful: false,
     stateMode: 'boolean', // 'boolean' | 'value'
     stateSlot: boolSlot(),
@@ -126,35 +120,6 @@ export function createStencilEditor() {
   // Превью зоны диапазонов: индекс строки `meta.ranges` или null — стол красит контуры
   // её цветом, как класс зоны в рантайме.
   const previewZone = ref(null)
-
-  /**
-   * Метка качества по умолчанию — тем же правилом, что в выгрузке (`qualityMarkOf`): свои
-   * фигуры качества → без метки, подпись-значение → подложка, иначе значок.
-   */
-  const defaultQualityMark = computed(() =>
-    qualityMarkOf({
-      qualityShapes: shapes.value.some((s) => !!s.quality),
-      slots: shapes.value.some((s) => s.type === 'text' && s.valueText) ? [{ type: 'Text' }] : [],
-    })
-  )
-  /**
-   * Метка, которой символ реально помечается: своя (`meta.qualityMark`) либо по умолчанию.
-   * Редактор показывает итог, а не «Авто»; пустое поле в данных остаётся (встроенные
-   * символы и старые проекты его не знают).
-   */
-  const effectiveQualityMark = computed(() =>
-    QUALITY_MARKS.includes(meta.qualityMark) ? meta.qualityMark : defaultQualityMark.value
-  )
-
-  /**
-   * Выбор метки: совпавшая с умолчанием не хранится — символ остаётся «без своей метки»
-   * (у символа набора иначе появилась бы правка проекта без видимой разницы).
-   */
-  function setQualityMark(value) {
-    if (!QUALITY_MARKS.includes(value) || value === effectiveQualityMark.value) return
-    meta.qualityMark = value === defaultQualityMark.value ? '' : value
-    commit()
-  }
 
   // id редактируемого символа (null = создание нового). При правке id заблокирован
   // (= имя папки) и исключён из проверки уникальности.
@@ -808,8 +773,6 @@ export function createStencilEditor() {
     meta.noRotate = !!def.noRotate
     meta.noFlip = !!def.noFlip
     meta.quality = !!def.quality
-    meta.qualityMark = QUALITY_MARKS.includes(def.qualityMark) ? def.qualityMark : ''
-    meta.qualityColors = normalizeQualityColors(def.qualityColors)
     // Режим опознаётся по слоту-драйверу (`stateSlotOf` — не-`Text` и не `range`);
     // `states` — второй признак value-режима. Ключ слота сохраняется как есть:
     // переименование сломает привязку у расставленных экземпляров.
@@ -866,8 +829,6 @@ export function createStencilEditor() {
     meta.noRotate = false
     meta.noFlip = false
     meta.quality = false
-    meta.qualityMark = ''
-    meta.qualityColors = null
     meta.stateful = false
     meta.stateMode = 'boolean'
     meta.stateSlot = boolSlot()
@@ -947,8 +908,6 @@ export function createStencilEditor() {
     previewState,
     previewQuality,
     previewZone,
-    effectiveQualityMark,
-    setQualityMark,
     canUndo,
     canRedo,
     hasChanges,

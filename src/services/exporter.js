@@ -25,12 +25,11 @@ import {
   buildQualityCssRules,
   hasQualityShapes,
   qualityBinding,
-  qualityColorsOf,
-  qualityMarkOf,
+  qualityMarksAtSvg,
   qualityMarksSvg,
   qualityMultiBindings,
-  qualityTagsOf,
   stencilQualityTags,
+  wireQualityTags,
 } from '../constants/quality'
 import {
   BUS_STENCIL_ID,
@@ -296,10 +295,8 @@ function stencilCellExport(ctx, cell, tms, stencil) {
     boolSource: tms.boolSource || null,
     // navigation — имя view, на которую рантайм переходит по клику.
     navigation: tms.navigation || null,
-    // Качество сигнала: свои теги символа и метки статусов — вид задаёт символ.
+    // Качество сигнала: свои теги символа — по ним значок статуса в углу рамки.
     qualityTags,
-    qualityMark: qualityTags.length ? qualityMarkOf(stencil) : 'none',
-    qualityColors: qualityColorsOf(stencil),
     // Цвет тела шины (у подписи-разметки свой, в tms.shape).
     color: tms.color,
     // locked — «замок» ячейки: read-only на холсте, переживает экспорт/импорт.
@@ -354,8 +351,6 @@ function collectLinks(ctx) {
       rangeSource: linkTms.rangeSource || null,
       rangeEffective,
       boolSource: linkTms.boolSource || null,
-      // Качество — по тегу, что задаёт цвет провода: недостоверен он — недостоверен цвет.
-      qualityTags: qualityTagsOf(null, rangeEffective?.tag),
       // Толщина и цвет линии: дефолты (2 / #000) в meta не пишутся.
       strokeWidth: linkTms.strokeWidth || null,
       strokeColor: linkTms.strokeColor || null,
@@ -372,6 +367,9 @@ function collectLinks(ctx) {
       // Маршрут — только для редактора: рантайм рисует готовый путь из `d`.
       route: linkTms.route || null,
       ends: geometry.ends,
+      // Качество — по тегу, что задаёт цвет провода; значок — в середине линии.
+      qualityTags: wireQualityTags(rangeEffective?.tag),
+      mid: geometry.mid,
       // Порядок в полосе проводов (кто кого огибает); дно полосы не пишем.
       z: link.get('z') !== LINK_Z ? link.get('z') : null,
     })
@@ -403,6 +401,7 @@ function linkGeometry(ctx, link) {
     }
     // Геометрия концов — от JointJS, а не парсингом `d`: у мостиков (jumpover)
     // в пути есть дуги, и «две последние координаты» уже не задают направление.
+    let mid = null
     try {
       const conn = view.getConnection?.()
       if (conn?.length) {
@@ -414,11 +413,14 @@ function linkGeometry(ctx, link) {
           start: { point: first.start, angle: first.angle() },
           end: { point: last.end, angle: last.angle() + 180 },
         }
+        // Середина по длине пути (с изломами и мостиками) — место значка качества.
+        const p = conn.pointAtLength(conn.length() / 2)
+        mid = { x: p.x, y: p.y }
       }
     } catch {
       // ignore — наконечники без направления не рисуются
     }
-    return { d: pathEl.getAttribute('d'), ends }
+    return { d: pathEl.getAttribute('d'), ends, mid }
   }
 
   // Fallback: вычисляем source/target и строим прямую.
@@ -440,6 +442,7 @@ function linkGeometry(ctx, link) {
   return {
     d: `M ${start.x},${start.y} L ${end.x},${end.y}`,
     ends: { start: { point: start, angle: deg }, end: { point: end, angle: deg + 180 } },
+    mid: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 },
   }
 }
 
@@ -564,8 +567,9 @@ function attachDetailTags(animations, key, tags) {
 
 /**
  * Качество сигнала (constants/quality): на карточку внешней обёртки — по привязке на
- * собственный тег элемента, код качества → класс статуса (`animation-q-uncertain` /
- * `-bad`). На обёртке класс достаёт и метку статуса, и провод с наконечниками. Карточку
+ * собственный тег символа (у провода — тег его цвета), код качества → класс статуса
+ * (`animation-q-uncertain` / `-bad`). На обёртке класс достаёт и значок статуса, и
+ * фигуры качества. Карточку
  * создаём, если её нет; у multi-обёртки — свой вид привязок (её обработчик рантайма
  * читает только `multiCondition`).
  */
@@ -636,20 +640,19 @@ function renderLink(l) {
   // symbol-safe; escapeAttr держит инвариант на любой вход.
   const color = escapeAttr(l.strokeColor || '#000')
   const width = l.strokeWidth ?? 2
-  // Линия провода с качеством помечена классом: пунктир статуса ложится на неё, а не на
-  // наконечники и не на линию щелчка, которую рантайм ставит перед ней.
-  const lineClass = l.qualityTags?.length ? ' class="tms-wire-line"' : ''
-  const lineAttrs = `d="${escapeAttr(l.d)}"${lineClass} stroke="${color}" stroke-width="${width}" fill="none" ${ATTR_META}="${metaAttr}"`
+  const lineAttrs = `d="${escapeAttr(l.d)}" stroke="${color}" stroke-width="${width}" fill="none" ${ATTR_META}="${metaAttr}"`
   const arrows = [
     endMarkSvg(l.arrowStart, l.ends?.start, l.source, width, color),
     endMarkSvg(l.arrowEnd, l.ends?.end, l.target, width, color),
   ].filter(Boolean)
-  // Без наконечников — один <path> с id. С наконечниками id на группе: рантайм вешает
-  // класс на неё, и правила анимации каскадом достают и линию, и наконечники. Наименование
-  // — рядом с id: по нему рантайм находит элемент.
+  // Значки качества — в середине линии, поверх неё; показывает их класс статуса на группе.
+  const marks = l.qualityTags?.length ? qualityMarksAtSvg(l.mid) : ''
+  // Без наконечников и значков — один <path> с id. Иначе id на группе: рантайм вешает
+  // класс на неё, и правила анимации каскадом достают и линию, и наконечники, и значок.
+  // Наименование — рядом с id: по нему рантайм находит элемент.
   const own = `id="${escapeAttr(l.id)}" ${ATTR_NAME}="${WIRE_NAME}"`
-  if (!arrows.length) return `  <path ${own} ${lineAttrs}/>`
-  return `  <g ${own}><path ${lineAttrs}/>${arrows.join('')}</g>`
+  if (!arrows.length && !marks) return `  <path ${own} ${lineAttrs}/>`
+  return `  <g ${own}><path ${lineAttrs}/>${arrows.join('')}${marks}</g>`
 }
 
 /** Наименование провода для рантайма (`data-name`): символа у него нет. */
@@ -691,16 +694,11 @@ function renderCell(c, serializer) {
     flipV: c.flipV,
   })
   if (ct) inner = `<g transform="${ct}">${inner}</g>`
-  // Метки качества — в координатах рамки, вне группы отражения и масштаба: значок не
-  // зеркалится и не растёт с символом. Обе — поверх рисунка (у подложки свой режим
-  // наложения, см. constants/quality).
-  inner += qualityMarksSvg({
-    width: c.width,
-    height: c.height,
-    angle: c.angle,
-    kind: c.qualityMark,
-    colors: c.qualityColors,
-  })
+  // Значки качества — в координатах рамки, вне группы отражения и масштаба: не
+  // зеркалятся и не растут с символом; поверх рисунка.
+  if (c.qualityTags?.length) {
+    inner += qualityMarksSvg({ width: c.width, height: c.height, angle: c.angle })
+  }
   const meta = { id: c.cellId, stencilId: c.stencilId, width: c.width, height: c.height }
   // tms-поля — по единому дескриптору (см. CELL_META_FIELDS), чтобы запись и чтение
   // (projectLoader) не разъезжались. angle — отдельно (в JointJS-поле).
@@ -742,7 +740,7 @@ function inlineStyles(cellExports, linkExports) {
     .filter(Boolean)
   // State-color: перекрас символа по состоянию. Тот же генератор, что в симуляции.
   const stateColorCss = indent(buildStateColorCssRules(formStencils))
-  // Качество: метки, «все положения» у символов с флагом, пунктир проводов. id символа
+  // Качество: значки символов и проводов, «все положения» у символов с флагом. id символа
   // уходит в селектор без эскейпа сознательно: в CSS escapeAttr не помог бы, безопасность
   // держит маска реестра (constants/ids STENCIL_ID_RE).
   // Фигуры качества (привязка фигуры символа к статусу) прячет то же правило — оно нужно
